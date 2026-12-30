@@ -18,286 +18,126 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fpsthebest.app.data.FrameBoostController
 import com.fpsthebest.app.ui.AppViewModel
 import com.fpsthebest.app.ui.components.GameZButton
 import com.fpsthebest.app.ui.components.GameZCard
 import com.fpsthebest.app.ui.components.SectionLabel
 import com.fpsthebest.app.ui.components.SegmentChip
-import com.fpsthebest.app.ui.components.SliderRow
-import com.fpsthebest.app.ui.components.ToggleRow
-import com.fpsthebest.app.data.FrameBoostController
 import com.fpsthebest.app.ui.theme.Accent
 import com.fpsthebest.app.ui.theme.Gray
 import com.fpsthebest.app.ui.theme.White
 
 @Composable
-fun BoosterScreen(
-    vm: AppViewModel,
-    revision: Int
-) {
-    val recordingFps = vm.prefs.recordingFps
-    val recordingCodec = vm.prefs.recordingCodec
-    val recordingSource = vm.prefs.recordingSource
-    val recordingAudio = vm.prefs.recordingAudio
-    val cleanGameplayRecording = vm.prefs.cleanGameplayRecording
-    val autoBitrate = vm.prefs.autoBitrate
-    val refreshRateLock = vm.prefs.refreshRateLock
-    val overlayEdge = vm.prefs.overlayEdge
-    val beaconOpacity = vm.prefs.beaconOpacity
-    val allForegroundApps = vm.prefs.allForegroundApps
-    val focusShieldSilence = vm.prefs.focusShieldSilence
-    val focusShieldAutoBrightness = vm.prefs.focusShieldAutoBrightness
+fun BoosterScreen(vm: AppViewModel, revision: Int) {
     val boosting by vm.boosting.collectAsState()
     val boostResult by vm.boostResult.collectAsState()
+    val frameBoostBusy by vm.frameBoostBusy.collectAsState()
+    val frameBoostStatus by vm.frameBoostStatus.collectAsState()
     val shizukuGranted by vm.shizukuGranted.collectAsState()
+    val modes by vm.displayModes.collectAsState()
+    val currentHz = vm.snapshot.collectAsState().value?.refreshRateHz
+    val selectedGame = vm.selectedGame.collectAsState().value
+    val selectedLock = vm.prefs.refreshRateLock
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        Text("BOOSTER", style = MaterialTheme.typography.headlineMedium,
+            color = White, fontWeight = FontWeight.Black)
+
         GameZCard(borderColor = Accent) {
-            SectionLabel("QUICK ACTIONS")
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                GameZButton(
-                    text = if (boosting) "BOOSTING…" else "BOOST NOW",
-                    onClick = { vm.boostNow() },
-                    modifier = Modifier.weight(1f),
-                    enabled = !boosting,
-                    accent = Accent
-                )
-                GameZButton(
-                    text = if (vm.prefs.overlayRunning) "STOP HUD" else "START HUD",
-                    onClick = { if (vm.prefs.overlayRunning) vm.stopOverlay() else vm.startOverlay() },
-                    modifier = Modifier.weight(1f),
-                    filled = false,
-                    accent = Accent
-                )
+            SectionLabel("DEVICE CLEANUP")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Requests Android to stop eligible background processes and clears this app's own cache. Android decides which processes can be stopped; this does not increase game rendering FPS.",
+                style = MaterialTheme.typography.bodySmall, color = Gray
+            )
+            Spacer(Modifier.height(12.dp))
+            GameZButton(
+                text = if (boosting) "WORKING…" else "RUN CLEANUP",
+                onClick = { vm.boostNow() }, enabled = !boosting
+            )
+            boostResult?.let { result ->
+                Spacer(Modifier.height(10.dp))
+                Text("Available RAM before: ${result.beforeAvailMb} MB",
+                    style = MaterialTheme.typography.bodySmall, color = Gray)
+                Text("Available RAM after: ${result.afterAvailMb} MB",
+                    style = MaterialTheme.typography.bodySmall, color = Gray)
+                Text("App cache cleared: ${result.cacheClearedBytes / (1024 * 1024)} MB · cleanup requests: ${result.requestedApps}",
+                    style = MaterialTheme.typography.bodySmall, color = Gray)
             }
-            if (boostResult != null) {
+        }
+
+        GameZCard {
+            SectionLabel("FLOATING HUD")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "The HUD, crosshair and edge beacon are separate Android overlay elements. They do not modify the game's rendering pipeline.",
+                style = MaterialTheme.typography.bodySmall, color = Gray
+            )
+            Spacer(Modifier.height(10.dp))
+            GameZButton(
+                text = if (vm.prefs.overlayRunning) "STOP HUD" else "START HUD",
+                onClick = { if (vm.prefs.overlayRunning) vm.stopOverlay() else vm.startOverlay() },
+                filled = !vm.prefs.overlayRunning
+            )
+        }
+
+        GameZCard {
+            SectionLabel("DISPLAY REFRESH RATE")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Requests a display mode through Shizuku. This changes the panel refresh request only; it does not create extra game frames.",
+                style = MaterialTheme.typography.bodySmall, color = Gray
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Current measured display: ${currentHz?.let { "${it.toInt()} Hz" } ?: "Reading…"}",
+                style = MaterialTheme.typography.titleMedium, color = White
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SegmentChip(
+                    text = "AUTO", selected = selectedLock == "AUTO",
+                    onClick = {
+                        vm.prefs.refreshRateLock = "AUTO"
+                        vm.applyFrameBoost(FrameBoostController.Mode.OFF)
+                    }
+                )
+                modes.map { it.refreshRate.toInt() }.distinct().sorted().forEach { hz ->
+                    SegmentChip(
+                        text = "${hz} Hz", selected = selectedLock == hz.toString(),
+                        onClick = {
+                            vm.prefs.refreshRateLock = hz.toString()
+                            vm.applyCustomHz(hz)
+                            vm.applyFrameBoost(FrameBoostController.Mode.CUSTOM)
+                        }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (shizukuGranted) "Shizuku permission available" else "Shizuku permission required to apply or restore a refresh-rate override.",
+                style = MaterialTheme.typography.bodySmall, color = Gray
+            )
+            if (frameBoostBusy || frameBoostStatus.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Boost finished · " + boostResult!!.freedMb + " MB memory change",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Gray
+                    if (frameBoostBusy) "Applying request…" else frameBoostStatus,
+                    style = MaterialTheme.typography.bodySmall, color = Accent
                 )
             }
-            Text(
-                text = "Recording and Focus Shield options below currently save preferences only; their background services are not implemented.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Gray
-            )
         }
 
-        // Recording Settings
         GameZCard {
-            SectionLabel("RECORDING SETTINGS")
-            Spacer(Modifier.height(12.dp))
-            
-            // FPS options
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = "FPS", style = MaterialTheme.typography.titleMedium, color = White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(30, 60, 90, 120).forEach { fps ->
-                            SegmentChip(
-                                text = "$fps",
-                                selected = recordingFps == fps,
-                                onClick = { vm.prefs.recordingFps = fps }
-                            )
-                        }
-                    }
-                }
-                
-                // Codec options
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = "Codec", style = MaterialTheme.typography.titleMedium, color = White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("H264", "H265").forEach { codec ->
-                            SegmentChip(
-                                text = codec,
-                                selected = recordingCodec == codec,
-                                onClick = { vm.prefs.recordingCodec = codec }
-                            )
-                        }
-                    }
-                }
-                
-                // Source options
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = "Source", style = MaterialTheme.typography.titleMedium, color = White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Z_FG_FPS", "ORIGINAL").forEach { source ->
-                            SegmentChip(
-                                text = source,
-                                selected = recordingSource == source,
-                                onClick = { vm.prefs.recordingSource = source }
-                            )
-                        }
-                    }
-                }
-                
-                // Audio options
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = "Audio", style = MaterialTheme.typography.titleMedium, color = White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("GAME", "MIC", "BOTH", "MUTE").forEach { audio ->
-                            SegmentChip(
-                                text = audio,
-                                selected = recordingAudio == audio,
-                                onClick = { vm.prefs.recordingAudio = audio }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Toggles for recording
-        GameZCard {
-            ToggleRow(
-                title = "Clean gameplay (hide HUD in recording)",
-                subtitle = "Removes HUD, crosshair and beacon from recorded footage",
-                checked = cleanGameplayRecording,
-                onCheckedChange = { vm.prefs.cleanGameplayRecording = it }
-            )
-            ToggleRow(
-                title = "Auto bitrate",
-                subtitle = "Automatically adjust bitrate based on content complexity",
-                checked = autoBitrate,
-                onCheckedChange = { vm.prefs.autoBitrate = it }
-            )
-        }
-
-        // Refresh Rate Lock
-        GameZCard {
-            SectionLabel("REFRESH RATE LOCK")
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "Refresh Rate Lock", style = MaterialTheme.typography.titleMedium, color = White)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("AUTO", "60", "90", "120").forEach { hz ->
-                        SegmentChip(
-                            text = if (hz == "AUTO") "AUTO" else "$hz Hz",
-                            selected = refreshRateLock == hz,
-                            onClick = {
-                                vm.prefs.refreshRateLock = hz
-                                if (!shizukuGranted) {
-                                    vm.requestShizukuPermission()
-                                } else if (hz == "AUTO") {
-                                    vm.prefs.frameGenMode = "OFF"
-                                    vm.prefs.frameBoostMode = "OFF"
-                                    vm.applyFrameBoost(FrameBoostController.Mode.OFF)
-                                } else {
-                                    vm.prefs.frameGenMode = "CUSTOM"
-                                    vm.prefs.frameBoostMode = "CUSTOM"
-                                    vm.applyCustomHz(hz.toInt())
-                                    vm.applyFrameBoost(FrameBoostController.Mode.CUSTOM)
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Current: ${if (refreshRateLock == "AUTO") "Auto · 120 Hz max" else "$refreshRateLock Hz"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = Gray
-            )
-        }
-
-        // Overlay Edge
-        GameZCard {
-            SectionLabel("OVERLAY EDGE")
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "Overlay Edge", style = MaterialTheme.typography.titleMedium, color = White)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("LEFT", "RIGHT").forEach { edge ->
-                        SegmentChip(
-                            text = edge,
-                            selected = overlayEdge == edge,
-                            onClick = { vm.prefs.overlayEdge = edge }
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Current: ${overlayEdge}",
-                style = MaterialTheme.typography.bodySmall,
-                color = Gray
-            )
-        }
-
-        // Beacon Opacity
-        GameZCard {
-            SectionLabel("BEACON OPACITY")
-            Spacer(Modifier.height(12.dp))
-            SliderRow(
-                label = "Beacon Opacity",
-                subtitle = "Visibility of the floating edge beacon",
-                value = beaconOpacity.toFloat(),
-                onValueChange = { vm.prefs.beaconOpacity = it.toInt() },
-                min = 10f,
-                max = 100f,
-                step = 5f
-            )
-        }
-
-        // All Foreground Apps
-        GameZCard {
-            ToggleRow(
-                title = "All foreground apps",
-                subtitle = "Activate HUD & engine in unlisted games",
-                checked = allForegroundApps,
-                onCheckedChange = { vm.prefs.allForegroundApps = it }
-            )
-        }
-
-        // Focus Shield
-        GameZCard {
-            SectionLabel("FOCUS SHIELD")
+            SectionLabel("NOT AVAILABLE IN THIS BUILD")
             Spacer(Modifier.height(8.dp))
-            ToggleRow(
-                title = "Silence notifications & calls",
-                subtitle = "Blocks all notifications and incoming calls while gaming",
-                checked = focusShieldSilence,
-                onCheckedChange = { vm.prefs.focusShieldSilence = it }
-            )
-            ToggleRow(
-                title = "Auto-brightness lock",
-                subtitle = "Prevents automatic brightness changes during gameplay",
-                checked = focusShieldAutoBrightness,
-                onCheckedChange = { vm.prefs.focusShieldAutoBrightness = it }
+            Text(
+                "Gameplay recording, automatic bitrate, clean recording, Focus Shield, HDR vibrance, visual filters and interpolation quality controls have been removed from the active controls because they were only saving preferences. No background implementation was connected to them.",
+                style = MaterialTheme.typography.bodySmall, color = Gray
             )
         }
     }
