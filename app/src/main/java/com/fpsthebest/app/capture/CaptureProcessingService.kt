@@ -46,6 +46,7 @@ class CaptureProcessingService : Service() {
     private var densityDpi = 0
     private var captureWidth = 0
     private var captureHeight = 0
+    private var bloodframeMode = false
 
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -96,7 +97,8 @@ class CaptureProcessingService : Service() {
                 ?: throw IllegalStateException("Screen capture permission was not granted")
             projection = mp
             mp.registerCallback(callback, Handler(mainLooper))
-            if (!FrameGenerationOverlayAccessibilityService.startOverlay()) {
+            bloodframeMode = AdrenoFrameMotion.isBloodframeInitialized()
+            if (!FrameGenerationOverlayAccessibilityService.startOverlay(bloodframeMode)) {
                 throw IllegalStateException("Enable the FPS The Best Frame Overlay accessibility service before starting frame generation")
             }
 
@@ -130,8 +132,12 @@ class CaptureProcessingService : Service() {
             prefs.interpolationFrames = 0
             prefs.captureDropped = 0
             prefs.captureLatencyMs = 0
-            prefs.captureStatus = "CAPTURING · waiting for CODM frames · Qualcomm AFME output layer active"
-            updateNotification("Frame generation active · waiting for source frames")
+            prefs.captureStatus = if (bloodframeMode) {
+                "CAPTURING · Bloodframe MAKO Vulkan output layer active"
+            } else {
+                "CAPTURING · Qualcomm AFME overlay prototype active"
+            }
+            updateNotification(if (bloodframeMode) "Bloodframe Vulkan active · waiting for source frames" else "AFME overlay prototype active · waiting for source frames")
         } catch (e: Throwable) {
             fail(e.message ?: "Capture could not start")
             stopCapture()
@@ -187,7 +193,43 @@ class CaptureProcessingService : Service() {
         try {
             val current = imageToBitmap(image)
             captured++
-            if (!FrameGenerationOverlayAccessibilityService.submitFrame(current)) {
+            if (bloodframeMode) {
+                val generatedBitmap = Bitmap.createBitmap(
+                    current.width, current.height, Bitmap.Config.ARGB_8888
+                )
+                when (AdrenoFrameMotion.generateBloodframeFrame(current, generatedBitmap)) {
+                    1 -> {
+                        current.recycle()
+                        if (!FrameGenerationOverlayAccessibilityService.submitGeneratedFrame(generatedBitmap)) {
+                            dropped++
+                            fail("Bloodframe generated frame could not be submitted to the output overlay")
+                            stopCapture()
+                            stopSelf()
+                            return
+                        }
+                        generated++
+                    }
+                    0 -> {
+                        generatedBitmap.recycle()
+                        if (!FrameGenerationOverlayAccessibilityService.submitFrame(current)) {
+                            dropped++
+                            fail("Bloodframe history frame could not be submitted to the output overlay")
+                            stopCapture()
+                            stopSelf()
+                            return
+                        }
+                    }
+                    else -> {
+                        current.recycle()
+                        generatedBitmap.recycle()
+                        dropped++
+                        fail("Bloodframe Vulkan frame processing failed; inspect native logcat diagnostics")
+                        stopCapture()
+                        stopSelf()
+                        return
+                    }
+                }
+            } else if (!FrameGenerationOverlayAccessibilityService.submitFrame(current)) {
                 dropped++
                 fail("Qualcomm AFME frame extrapolation is unavailable or the trusted output overlay stopped")
                 stopCapture()
@@ -206,7 +248,11 @@ class CaptureProcessingService : Service() {
             }
             if (now - lastNotifyAt > 1000) {
                 lastNotifyAt = now
-                updateNotification("AFME overlay · source ${captured} · generated ${FrameGenerationOverlayAccessibilityService.generatedFrames()}")
+                updateNotification(if (bloodframeMode) {
+                    "Bloodframe Vulkan · source ${captured} · generated $generated"
+                } else {
+                    "AFME overlay · source ${captured} · generated ${FrameGenerationOverlayAccessibilityService.generatedFrames()}"
+                })
             }
         } catch (e: Throwable) {
             fail(e.message ?: "Frame processing failed")
@@ -250,8 +296,13 @@ class CaptureProcessingService : Service() {
         prefs.interpolationFrames = generated.toInt()
         prefs.captureDropped = dropped.toInt()
         prefs.captureLatencyMs = lastLatencyMs.toInt()
+        if (bloodframeMode) AdrenoFrameMotion.shutdownBloodframe()
         if (prefs.captureStatus.startsWith("CAPTURING")) {
-            prefs.captureStatus = "STOPPED · ${generated} Qualcomm AFME frames generated"
+            prefs.captureStatus = if (bloodframeMode) {
+                "STOPPED · $generated Bloodframe MAKO frames generated in the separate overlay"
+            } else {
+                "STOPPED · ${generated} Qualcomm AFME overlay frames generated"
+            }
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -275,7 +326,7 @@ class CaptureProcessingService : Service() {
     private fun buildNotification(message: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_hud)
-            .setContentTitle("FPS The Best · AFME frame generation")
+            .setContentTitle(if (bloodframeMode) "FPS The Best · Bloodframe Vulkan" else "FPS The Best · AFME overlay prototype")
             .setContentText(message.take(180))
             .setOngoing(prefs.captureStatus.startsWith("CAPTURING"))
             .setOnlyAlertOnce(true)
