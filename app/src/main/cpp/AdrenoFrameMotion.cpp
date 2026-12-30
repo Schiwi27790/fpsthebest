@@ -223,6 +223,14 @@ bool runBloodframeBitmap(JNIEnv* env, jobject input, jobject output, std::string
                 *error = nativeError[0] ? nativeError : "Could not prime Bloodframe history";
                 break;
             }
+            if (bb_lsfg_wait(gBloodframeContext, 5000000000ULL) != 0) {
+                *error = "Bloodframe temporal-history priming timed out";
+                for (int fd : history.out_ready_fd) if (fd >= 0) close(fd);
+                if (history.batch_complete_fd >= 0) close(history.batch_complete_fd);
+                break;
+            }
+            for (int fd : history.out_ready_fd) if (fd >= 0) close(fd);
+            if (history.batch_complete_fd >= 0) close(history.batch_complete_fd);
             gPrimed = true;
             gFrameNumber = 1;
             break; // First frame initializes history; it is not counted as generated.
