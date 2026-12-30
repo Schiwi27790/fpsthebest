@@ -457,7 +457,7 @@ Java_com_fpsthebest_app_capture_AdrenoFrameMotion_isBloodframeInitialized(JNIEnv
     return gBloodframeInitialized ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
+extern "C" JNIEXPORT jint JNICALL
 Java_com_fpsthebest_app_capture_AdrenoFrameMotion_generateBloodframeFrame(
     JNIEnv* env, jclass, jobject input, jobject output) {
     std::lock_guard<std::mutex> lock(gBloodframeMutex);
@@ -466,5 +466,5 @@ Java_com_fpsthebest_app_capture_AdrenoFrameMotion_generateBloodframeFrame(
     if (!generated && !error.empty()) {
         __android_log_print(ANDROID_LOG_WARN, "FPSTheBest", "Bloodframe: %s", error.c_str());
     }
-    return generated ? JNI_TRUE : JNI_FALSE;
+    return generated ? 1 : (error.empty() ? 0 : -1);
 }
