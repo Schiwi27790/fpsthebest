@@ -252,6 +252,10 @@ class FrameGenerationRenderer(
     }
 
     private fun drawTexture(texture: Int) {
+        // The extrapolation call can leave its texture-sized viewport or framebuffer
+        // bound, which shrinks the output into a corner. Restore both on every draw.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
         GLES30.glUseProgram(program)
         GLES30.glBindVertexArray(vertexArray)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
