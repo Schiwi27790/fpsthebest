@@ -195,7 +195,7 @@ fun EngineScreen(
                 )
                 Spacer(Modifier.height(24.dp))
                 GameZButton(
-                    text = if (captureRunning) "STOP OVERLAY PROTOTYPE" else "START OVERLAY PROTOTYPE",
+                    text = if (captureRunning) "STOP FRAME GENERATION" else if (makoModelStatus.startsWith("VULKAN BACKEND INITIALIZED")) "START MAKO VULKAN FRAME GENERATION" else "START AFME OVERLAY PROTOTYPE",
                     onClick = { if (captureRunning) onCaptureStop() else onCaptureRequest() },
                     enabled = true,
                     accent = Accent
@@ -212,7 +212,7 @@ fun EngineScreen(
             ) {
                 Column {
                     Text(text = "• ${deviceInfo?.soc ?: "SoC unavailable"}", style = MaterialTheme.typography.bodyMedium, color = White)
-                    Text(text = "Bloodframe v2 native API: ${if (bloodframeApiAvailable) "LINKED" else "MISSING"} · frame pipeline not yet activated", style = MaterialTheme.typography.bodySmall, color = if (bloodframeApiAvailable) Accent else Danger)
+                    Text(text = "Bloodframe v2 native API: ${if (bloodframeApiAvailable) "LINKED" else "MISSING"} · AHardwareBuffer pipeline ${if (makoModelStatus.startsWith("VULKAN BACKEND INITIALIZED")) "READY" else "NOT INITIALIZED"}", style = MaterialTheme.typography.bodySmall, color = if (bloodframeApiAvailable) Accent else Danger)
                 }
                 SegmentChip(text = "Probe details ›", selected = false, onClick = onHelpClick)
             }
@@ -227,7 +227,7 @@ fun EngineScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "The app can now download and verify the external MAKO-FG model and initialize Bloodframe's experimental Vulkan backend. It still does not allocate/import AHardwareBuffers, submit consecutive frames, receive generated outputs, or present those outputs. The existing capture preview remains a separate overlay prototype and must not be treated as Vulkan frame generation.",
+                    text = "The app now allocates session AHardwareBuffers using Bloodframe's reported usage flags, copies captured RGBA frames into alternating input buffers, primes temporal history, submits each subsequent frame to MAKO-FG, waits for GPU completion, reads the generated output buffer, and sends generated bitmaps to a separate overlay. This is an experimental CPU-transfer prototype; it is not insertion into CODM's internal swapchain and does not prove 2× in-game FPS.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
@@ -238,7 +238,7 @@ fun EngineScreen(
                     color = Gray
                 )
                 GameZButton(
-                    text = if (makoModelStatus.startsWith("DOWNLOADING")) "VERIFYING MAKO MODEL…" else "DOWNLOAD & VERIFY MAKO MODEL",
+                    text = if (makoModelStatus.startsWith("DOWNLOADING")) "VERIFYING MAKO MODEL…" else if (makoModelStatus.startsWith("VULKAN BACKEND INITIALIZED")) "MAKO MODEL + VULKAN READY" else "DOWNLOAD, VERIFY & INITIALIZE MAKO VULKAN",
                     onClick = { vm.installMakoModel() },
                     enabled = !makoModelStatus.startsWith("DOWNLOADING") && !captureRunning,
                     accent = Accent
@@ -246,18 +246,18 @@ fun EngineScreen(
                 Text(
                     text = makoModelStatus,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (makoModelStatus.startsWith("VERIFIED")) Accent else if (makoModelStatus.startsWith("MODEL ERROR")) Danger else Gray
+                    color = if (makoModelStatus.startsWith("VULKAN BACKEND INITIALIZED")) Accent else if (makoModelStatus.startsWith("VULKAN INIT ERROR") || makoModelStatus.startsWith("MODEL ERROR")) Danger else Gray
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(text = captureStatus, style = MaterialTheme.typography.bodySmall, color = if (captureRunning) Accent else Gray)
                 Text(
-                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. The current overlay does not insert frames into CODM's internal graphics surface and does not provide verified 2× in-game FPS. Vulkan output must remain disabled until the complete capture-to-presentation path is implemented and tested on the target device.",
+                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. The MAKO output is shown in a separate overlay, not inserted into CODM's internal graphics surface. It cannot be described as verified 2× in-game FPS. The experimental CPU read/write path may add latency and must be benchmarked on the target device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Captured ${vm.prefs.captureFrames} · AFME generated ${vm.prefs.interpolationFrames} · GPU extrapolation ${vm.prefs.captureLatencyMs} ms",
+                    text = "Captured ${vm.prefs.captureFrames} · generated ${vm.prefs.interpolationFrames} · processing ${vm.prefs.captureLatencyMs} ms",
                     style = MaterialTheme.typography.labelSmall,
                     color = Gray
                 )
