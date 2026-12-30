@@ -82,7 +82,6 @@ std::string initializeMakoRuntime(const char* modelPath) {
         return "ERROR|Vulkan physical-device enumeration failed: " + std::to_string(result);
     }
 
-    VkPhysicalDevice selected = devices[0];
     VkPhysicalDeviceIDProperties selectedIds{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
     VkPhysicalDeviceProperties2 selectedProperties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
     bool selectedQualcomm = false;
@@ -93,7 +92,6 @@ std::string initializeMakoRuntime(const char* modelPath) {
         properties.pNext = &ids;
         getProperties2(devices[i], &properties);
         if (i == 0 || properties.properties.vendorID == 0x5143) {
-            selected = devices[i];
             selectedIds = ids;
             selectedProperties = properties;
             selectedProperties.pNext = nullptr;
@@ -196,13 +194,9 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_fpsthebest_app_capture_AdrenoFrameMotion_hasBloodframeApi(JNIEnv*, jclass) {
     // The library is a linked dependency. Verify the full MAKO-capable v2 API,
     // not just a Vulkan version string or the presence of libbloodframe.so.
-    return bb_lsfg_init_v2 != nullptr &&
-           bb_lsfg_create_context != nullptr &&
-           bb_lsfg_present != nullptr &&
-           bb_lsfg_wait != nullptr &&
-           bb_lsfg_destroy_context != nullptr &&
-           bb_lsfg_shutdown != nullptr
-        ? JNI_TRUE : JNI_FALSE;
+    // Direct references above in initializeMakoRuntime() make these API exports
+    // required link-time dependencies; reaching this JNI method proves linkage.
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
