@@ -171,7 +171,7 @@ fun EngineScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "CPU REFERENCE · NOT ARMED",
+                            text = if (frameGenMode == "OFF") "DISPLAY REQUEST · OFF" else "DISPLAY REQUEST · SELECTED",
                             style = MaterialTheme.typography.labelMedium,
                             color = Gray,
                             fontWeight = FontWeight.Bold
@@ -198,30 +198,30 @@ fun EngineScreen(
                     color = Gray
                 )
                 Spacer(Modifier.height(24.dp))
-                // This applies a supported display/Game Mode request; it does not generate frames.
+                // Display refresh request only; no generated frames are inserted into games.
                 GameZButton(
                     text = when {
                         frameBoostBusy -> "Applying…"
                         !shizukuGranted -> "Connect Shizuku"
-                        frameGenMode == "OFF" -> "Enable 2× refresh"
-                        else -> "Apply ${frameGenMode} refresh mode"
+                        frameGenMode == "OFF" -> "Arm Engine"
+                        else -> "Disarm Engine"
                     },
                     onClick = {
                         if (!shizukuGranted) {
                             vm.requestShizukuPermission()
+                        } else if (frameGenMode == "OFF") {
+                            vm.prefs.frameGenMode = "X2"
+                            vm.prefs.frameBoostMode = "X2"
+                            vm.applyFrameBoost(FrameBoostController.Mode.X2)
                         } else {
-                            val selected = if (frameGenMode == "OFF") "X2" else frameGenMode
-                            vm.prefs.frameGenMode = selected
-                            vm.prefs.frameBoostMode = selected
-                            val mode = FrameBoostController.Mode.values()
-                                .firstOrNull { it.name == selected } ?: FrameBoostController.Mode.X2
-                            vm.applyFrameBoost(mode)
+                            vm.prefs.frameGenMode = "OFF"
+                            vm.prefs.frameBoostMode = "OFF"
+                            vm.applyFrameBoost(FrameBoostController.Mode.OFF)
                         }
                     },
                     enabled = !frameBoostBusy,
                     accent = Accent
-                )
-            }
+                )            }
         }
 
         // GPU Compatibility row
