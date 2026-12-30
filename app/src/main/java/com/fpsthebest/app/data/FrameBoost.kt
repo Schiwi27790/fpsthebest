@@ -96,11 +96,18 @@ object FrameBoostController {
                     add("cmd game reset $gamePackage --mode battery")
                 }
             }
-            val res = runCommands(cmds, requireShizuku = false)
+            if (!hasShizukuPermission()) {
+                return@withContext Result(
+                    ok = false,
+                    summary = "Shizuku permission is required to remove the existing refresh-rate override. No device setting was changed.",
+                    usedShizuku = false
+                )
+            }
+            val res = runCommands(cmds)
             return@withContext Result(
-                ok = res.ok || !hasShizukuPermission(),
-                summary = if (res.ok) "Boost reset to defaults" else "Saved off",
-                usedShizuku = res.ok
+                ok = res.ok,
+                summary = if (res.ok) "Display refresh override reset" else "Reset failed: ${res.output.take(120)}",
+                usedShizuku = true
             )
         }
 
@@ -144,7 +151,7 @@ object FrameBoostController {
 
         }
 
-        val res = runCommands(cmds, requireShizuku = true)
+        val res = runCommands(cmds)
         val summary = if (res.ok) {
             val parts = mutableListOf<String>()
             parts.add("${mode.label} boost applied")
@@ -165,7 +172,7 @@ object FrameBoostController {
 
     private data class CmdResult(val ok: Boolean, val output: String)
 
-    private fun runCommands(commands: List<String>, requireShizuku: Boolean): CmdResult {
+    private fun runCommands(commands: List<String>): CmdResult {
         if (!hasShizukuPermission()) {
             return CmdResult(false, "no shizuku")
         }
