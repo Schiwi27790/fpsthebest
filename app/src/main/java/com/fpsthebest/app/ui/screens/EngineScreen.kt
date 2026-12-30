@@ -193,7 +193,7 @@ fun EngineScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "${deviceInfo?.peakRefreshRate?.toInt() ?: 120} FPS · ${deviceInfo?.soc ?: "Adreno (TM) 825"}",
+                    text = "${deviceInfo?.peakRefreshRate?.toInt() ?: 120} Hz · ${deviceInfo?.soc ?: "Adreno (TM) 825"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Gray
                 )
