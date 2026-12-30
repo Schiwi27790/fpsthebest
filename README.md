@@ -1,41 +1,42 @@
 # FPS The Best
 
-An Android gaming utility and frame-generation research project.
+An Android gaming utility and experimental frame-generation research project.
 
-## Current implementation
+## Implemented app features
 
-- Kotlin and Jetpack Compose Android application.
-- Shizuku-backed display refresh-rate and Android Game Mode requests.
-- Device, battery, memory, display-mode, game-list and floating HUD utilities.
-- Experimental Qualcomm Adreno Frame Motion Extrapolation (AFME) output path:
-  - Android MediaProjection captures a user-selected app window.
-  - A runtime probe requires the driver's `GL_QCOM_frame_extrapolation` extension and native entry point.
-  - Captured frames are uploaded to GLES textures and passed to Qualcomm's GPU extrapolation function.
-  - A full-screen trusted Accessibility overlay displays alternating captured and extrapolated images.
+- Kotlin / Jetpack Compose Android app with Engine, Booster, Metrics, Games and Settings screens.
+- Shizuku-backed Android display refresh-rate and Game Mode requests (not frame interpolation).
+- Device telemetry, game discovery/launch, per-game profiles and optional UsageStats-based game detection.
+- Floating HUD, beacon, configurable crosshair and best-effort cleanup tools.
+- Consent-based MediaProjection capture and an experimental Qualcomm GLES AFME / Bloodframe Vulkan MAKO-FG processing pipeline.
+- GitHub Actions arm64 debug APK build and artifact upload.
 
-## Critical distinction: overlay output is not game-surface insertion
+See [AI_HANDOFF/IMPLEMENTED_FEATURES.md](AI_HANDOFF/IMPLEMENTED_FEATURES.md) for the complete source-level feature inventory and limitations.
 
-The AFME prototype can create extrapolated frames for a separate full-screen overlay. It does not replace CODM's internal swapchain or SurfaceFlinger layer. The game continues rendering normally underneath, while the overlay displays a captured copy. This can add capture/display latency and may be detected or blocked by game anti-cheat. It is experimental until tested on the actual device and CODM build.
+## Frame generation: critical status
 
-For the capture prompt, select the CODM app window only. Capturing the entire display can include the overlay itself and create recursive feedback.
+**True CODM in-game 2×/3× frame generation is not implemented or verified.**
 
-The public Adreno Neural Fusion SDK is not a fit for the reference SM8735 / Snapdragon 8s Gen 4 device: its current requirements specify Snapdragon 8 Elite Gen 6 and newer. The AFME prototype instead calls Qualcomm's public GLES frame-extrapolation extension if the installed device driver exposes it.
+The repository contains experimental capture, interpolation and output-overlay code. The Bloodframe/MAKO path initializes a Vulkan backend, copies frames through AHardwareBuffers, submits processing, reads generated output back to a bitmap and sends it to a separate Android overlay. The Qualcomm AFME path is a separate GLES prototype dependent on the exact driver extension.
 
-## Runtime requirements
+Neither path inserts generated buffers into CODM's private Vulkan swapchain or game-owned Surface. A separate overlay is not native in-game frame generation.
 
-- Snapdragon/Adreno device whose GLES driver exposes `GL_QCOM_frame_extrapolation`.
-- Android Accessibility setting enabled for “FPS The Best Frame Output”. This service creates a trusted non-touchable overlay so touches can pass through on Android 12+; it does not read window content or inject gestures.
-- User-approved MediaProjection capture of the CODM app window.
-- A high-refresh display mode for the overlay output. A 120 Hz panel does not mean CODM itself renders 120 unique frames.
+**Known visible defect:** current source creates a full-screen overlay at 50% opacity over the still-running game and uses a VirtualDisplay with `VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR`. This duplicates the CODM image/loading screen. It is a bug against the required single-view experience and is tracked in [AI_HANDOFF/MASTER_BACKLOG.md](AI_HANDOFF/MASTER_BACKLOG.md).
 
-If the runtime extension is missing, the app must report unsupported and stop; it must not silently fall back to fake frame counts.
+The capture implementation currently uses display metrics and AUTO_MIRROR. It does not yet implement/verify the user-selected CODM app-window capture flow previously described in older documentation. Do not assume the capture source excludes the output overlay.
 
-## Direct game-layer insertion
+## Platform boundary
 
-True insertion into CODM's own presentation stream is still not implemented. That requires integration inside the game's renderer, an OEM/vendor system component, or a custom platform build with compositor integration. Do not describe this overlay prototype as native in-game 2x/3x frame generation.
+MediaProjection plus an app-owned overlay does not grant permission to replace another app's SurfaceFlinger layer or Vulkan swapchain. Shizuku shell privileges do not imply compositor ownership. True insertion may require game-engine integration, OEM/vendor cooperation, a platform-signed system component or a custom Android build. Do not promise app-only in-game insertion without proving a supported path.
 
-See `docs/FRAME_GENERATION_STATUS.md` for the architecture, limits and acceptance criteria.
+## Device target and testing
 
-## AI contributor handoff
+Reference target: Xiaomi device reported as model `25053RT47C`, Snapdragon 8s Gen 4 / SM8735, Adreno 825, Android 17. Runtime capabilities must be probed on the actual device.
 
-Before changing frame-generation code, read [`AI_HANDOFF/README.md`](AI_HANDOFF/README.md) and all linked handoff documents. The handoff records the unresolved duplicate-CODM-screen bug, the intended outcome, platform constraints, engineering rules, and device acceptance tests.
+A successful GitHub Actions build proves compilation only. It does not prove model initialization, valid interpolation, correct single-view output, presentation cadence, latency or in-game FPS.
+
+## AI contributor handoff — mandatory
+
+Any AI agent or developer must read [AI_HANDOFF/README.md](AI_HANDOFF/README.md) before changing code. It links the project goal, implemented feature inventory, duplicate-screen defect and engineering rules, complete backlog, source map, and verification tests.
+
+The handoff is maintained on `main`. Do not mark the project complete or publish a release while blocking acceptance tests fail.
