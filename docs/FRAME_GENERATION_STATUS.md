@@ -94,7 +94,8 @@ change the model licence. Do not distribute the model in the APK or use it
 commercially.
 
 The first integration milestone builds Bloodframe for arm64-v8a using NDK
-r27+ and host `glslangValidator`. This does **not** yet mean the app calls
+r27+ and host `glslangValidator`; the app now checks whether the v2 C API symbols
+are loadable. This does **not** yet mean the app calls
 `bb_lsfg_init_v2`, supplies compatible AHardwareBuffers, presents its
 generated outputs, or produces 2× frames. Those host/runtime steps remain
 separate acceptance gates and must not be counted as completed.
@@ -112,7 +113,8 @@ Adreno 740 device; they are not evidence of Adreno 825 compatibility.
 - MediaProjection capture: captures the user-selected app into an ImageReader, bounded to a maximum 1280-pixel dimension in this prototype.
 - GPU output: a separate full-screen `TYPE_ACCESSIBILITY_OVERLAY` SurfaceView alternates source frames and AFME-extrapolated frames. The accessibility service is deliberately non-inspecting and does not inject touch input.
 - Runtime extension absent: report unsupported and stop capture; do not count software blends as hardware AFME.
-- Vulkan compute backend: not implemented.
+- Bloodframe Vulkan shared library: pinned and built into the arm64 APK dependency graph; a JNI symbol-presence probe is implemented. This confirms library linkage only, not runtime initialization or frame generation.
+- Vulkan compute runtime invocation: not implemented.
 - CODM game-surface / swapchain presentation integration: not implemented.
 - Actual in-game 2x/3x result: not implemented or verified.
 
