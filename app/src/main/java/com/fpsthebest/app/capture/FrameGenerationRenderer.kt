@@ -26,6 +26,7 @@ class FrameGenerationRenderer(
     private var vertexArray = 0
     private var samplerLocation = -1
     private var extrapolationPending = false
+    private var lastOutputWasExtrapolated = false
 
     @Volatile private var supportState = SUPPORT_UNKNOWN
     @Volatile private var failed = false
@@ -59,6 +60,7 @@ class FrameGenerationRenderer(
         width = 0
         height = 0
         extrapolationPending = false
+        lastOutputWasExtrapolated = false
         program = 0
         // Critical safety behavior: an empty/error frame is transparent, not black.
         GLES30.glClearColor(0f, 0f, 0f, 0f)
@@ -129,7 +131,10 @@ class FrameGenerationRenderer(
                 } finally {
                     if (!incoming.isRecycled) incoming.recycle()
                 }
-                if (latestIndex >= 0) drawTexture(textures[latestIndex])
+                if (latestIndex >= 0) {
+                    lastOutputWasExtrapolated = false
+                    drawTexture(textures[latestIndex])
+                }
             } else if (extrapolationPending && previousIndex >= 0 && latestIndex >= 0) {
                 val started = SystemClock.elapsedRealtimeNanos()
                 val success = AdrenoFrameMotion.extrapolate(
@@ -142,6 +147,11 @@ class FrameGenerationRenderer(
                     return
                 }
                 generatedFrames++
+                lastOutputWasExtrapolated = true
+                drawTexture(textures[2])
+            } else if (lastOutputWasExtrapolated) {
+                // Hold the synthesized frame until the next source frame arrives.
+                // This is essential for a 60 Hz capture feeding a 120 Hz preview.
                 drawTexture(textures[2])
             } else if (latestIndex >= 0) {
                 drawTexture(textures[latestIndex])
@@ -188,6 +198,7 @@ class FrameGenerationRenderer(
             latestIndex = -1
             previousIndex = -1
             extrapolationPending = false
+            lastOutputWasExtrapolated = false
         }
 
         val targetIndex = if (latestIndex == 0) 1 else 0
