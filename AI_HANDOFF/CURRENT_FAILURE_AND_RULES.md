@@ -2,46 +2,66 @@
 
 ## User-observed blocker
 
-The owner reports that the current app still displays **two CODM images and two CODM loading screens** after starting frame generation. This is the primary unresolved bug.
+The owner reports that the app still displays **two CODM images and two CODM loading screens** after starting frame generation. This is the primary unresolved bug. The desired result is one normal CODM image with genuine intermediate frames, not two game copies.
 
-Treat the report as a real failure even if CI is green or the native library initializes successfully.
+## Source-confirmed cause of the duplicate visual
 
-## Likely failure classes to investigate
+The current `main` source explicitly implements a two-layer mirror:
 
-Do not assume which one is responsible until the source and runtime behavior are inspected.
+1. `CaptureProcessingService.startCapture()` creates a MediaProjection VirtualDisplay using `DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR`, display metrics and an ImageReader surface.
+2. `FrameGenerationOverlayAccessibilityService.attachOutput()` creates a full-screen `GLSurfaceView` in a trusted Accessibility overlay.
+3. The overlay's window alpha is explicitly `0.50f`, with a comment saying it should blend the captured image with the still-running CODM layer underneath.
+4. The renderer uploads and displays captured/generated bitmap content in that independent overlay.
 
-1. **Two visible presentation layers:** CODM remains visible while a full-screen overlay also displays a captured copy.
-2. **Capture recursion:** the capture source includes the app's own overlay, so the overlay is captured and shown again. Full-display capture is especially risky; app-window capture should be selected where supported.
-3. **Two output pipelines active:** AFME and Bloodframe paths may both create or submit full-screen output.
-4. **Original plus generated output both treated as full-screen game images:** the source image and generated image may be submitted as separate persistent views rather than alternating correctly in one controlled output surface.
-5. **Duplicate session / lifecycle bug:** repeated Start actions, service recreation, stale MediaProjection sessions, multiple VirtualDisplays, ImageReaders, SurfaceViews, or overlay windows may remain active.
-6. **Incorrect buffer/timing handling:** stale or repeated buffers may make the generated output look like a second game/loading image rather than a temporal intermediate.
-7. **Window geometry issue:** incorrect display bounds, rotation, density, scaling, crop, or aspect ratio may make one image appear offset or stretched.
+This is not a harmless UI bug: it is the current architecture's intentional translucent mirror behavior. It directly causes the second CODM image / second loading screen that the owner rejects.
 
-## Required diagnosis sequence
+The capture service also does not currently demonstrate an app-window capture target picker. Its implementation uses display metrics and AUTO_MIRROR. The README's previous statement that the user selects the CODM app window is stale and inconsistent with source.
 
-1. Inspect the current code paths for MediaProjection, VirtualDisplay, ImageReader, Accessibility overlay, SurfaceView, AFME, Bloodframe JNI, AHardwareBuffer allocation, and session lifecycle.
-2. Map every producer and consumer of game frames. Identify every place a bitmap, texture, HardwareBuffer, or Surface is displayed.
-3. Determine whether AFME and Bloodframe can run simultaneously. If so, determine whether both are creating visible output. Establish one explicitly selected backend per session.
-4. Confirm the capture target. Ensure the app is not capturing its own output layer. Test with a harmless test app first, then CODM.
-5. Confirm there is exactly one active capture session, one intended output window/layer, and one owner for each Surface/BufferQueue. Add lifecycle guards and deterministic teardown where needed.
-6. Add diagnostics for session ID, capture source, source timestamps, output timestamps, active backend, overlay count/state, queue depth, dropped frames, interpolation latency, and presentation results.
-7. Temporarily disable all output overlays to establish whether CODM itself is being duplicated by the capture/presentation pipeline. Re-enable only one path after isolating the cause.
-8. Validate a synthetic moving test pattern before CODM. Two input frames with a moving object should yield one plausible midpoint image. A static or repeated input must not be counted as successful interpolation.
-9. Re-test CODM loading, gameplay, pause/resume, orientation changes, stop/restart, and permission revocation.
+## Likely additional failure classes to audit
+
+Do not assume these are proven until runtime/source tracing confirms them:
+1. AFME and Bloodframe output both active or incorrectly selected in one session.
+2. Capture includes the output layer, creating recursive feedback or a delayed mirror.
+3. Repeated Start events create overlapping MediaProjection sessions, ImageReaders, VirtualDisplays, worker threads or native contexts.
+4. A raw source frame and generated output are both treated as persistent full-screen views rather than one correctly sequenced output.
+5. Stale buffers, incorrect timestamps, or output queue behavior create repeated/loading-frame duplication.
+6. Rotation, resolution, crop, density, aspect ratio or display bounds mismatch.
+7. An overlay persists after stop, permission revocation, service recreation or renderer failure.
+
+## Required diagnosis and correction sequence
+
+1. Preserve the current merged commit and create a rollback point before risky work.
+2. Inspect the exact current code in `CaptureProcessingService.kt`, `FrameGenerationOverlayAccessibilityService.kt`, `FrameGenerationRenderer.kt`, JNI and native C++.
+3. Trace every visible producer/consumer: original CODM surface, MediaProjection VirtualDisplay, ImageReader, bitmaps, GLES textures, AFME output, Bloodframe output and accessibility overlay.
+4. Disable the full-screen mirror output first. Prove CODM displays normally with no second image. Do not merely reduce overlay opacity or shift/scale the duplicate.
+5. Decide whether a separate output preview is needed at all. If retained for diagnostics, it must be explicitly opt-in, clearly labelled preview-only, and must not be the default gameplay display.
+6. Implement a capture source that excludes the app's own output. Use Android's supported app-window capture chooser where available; otherwise fail closed or use a documented safe alternative. Do not claim app-window selection exists until the code actually implements it.
+7. Ensure one backend per session: either AFME or Bloodframe, never two competing overlay renderers.
+8. Add a single-session state machine and reject/clean up repeated starts before allocating new resources.
+9. Make stop, projection revocation, timeout, renderer failure and resize paths release all resources once and remove the output layer.
+10. Use a synthetic moving pattern to verify interpolation before CODM. Associate each generated output with two distinct timestamped source frames.
+11. Only after single-view behavior and interpolation correctness pass, benchmark the Adreno 825 path.
 
 ## Hard rules
 
-- Never show both the raw captured full-screen image and the generated full-screen image as two independent persistent windows.
-- Never capture the full display if it includes the output overlay. Prefer app-window capture when the Android version and target app support it; otherwise explicitly prevent feedback and document the limitation.
-- Do not stack AFME and Bloodframe overlays. One backend / one presentation path per session unless a deliberate, measured comparison mode is implemented.
-- Do not create a new overlay every time Start is pressed. Reuse one owned layer or reject duplicate starts.
-- On stop, remove the output layer and release all session-owned resources exactly once.
-- Do not use stale frames as if they were fresh generated frames.
-- Do not report FPS from capture count, interpolation count, or overlay draw calls. Use actual presentation feedback where available.
+- Do not render a translucent full-screen mirror over CODM as the default.
+- Do not use `alpha = 0.50f` as a workaround. Removing opacity does not solve a second full-screen view if it remains visible.
+- Never display raw captured CODM and generated CODM as two independent persistent windows.
+- Never capture the app's own output layer.
+- Never stack AFME and Bloodframe overlays.
+- Do not create a second output window or native session on repeated Start.
+- Keep an emergency stop path and ensure CODM remains visible if the engine fails.
+- Do not count a repeated source frame, history-prime frame, or stale buffer as generated output.
+- Do not report capture count, generated bitmap count, texture draws or notification counters as actual displayed FPS.
 - Do not claim the overlay path inserts frames into CODM's internal swapchain.
 - Do not merge or release an unverified fix.
 
+## Platform boundary
+
+An ordinary Android app can capture user-consented content and display its own compositor layer. That does not grant permission to replace CODM's private Vulkan swapchain or SurfaceFlinger layer. Shizuku shell-level permissions are not equivalent to system-server / SurfaceFlinger privileges. Hidden APIs or guessed transaction codes are not a reliable solution.
+
+True in-game insertion may require game-engine integration, OEM/vendor cooperation, a platform-signed system component, or a custom Android system build. Investigate supported paths; do not promise an impossible app-only route.
+
 ## Rollback and safety
 
-Before changing capture or overlay lifecycle, preserve the current branch/commit and inspect uncommitted changes. Avoid destructive resets and force pushes. Keep the app recoverable if an overlay goes black or covers the screen. Provide a reliable stop/disable path and test it before enabling any automatic startup behavior.
+Before changing capture/overlay lifecycle, preserve a known-good commit and inspect worktree/branch state. Avoid destructive resets and force pushes. Keep a reliable Stop action in the app and notification. Test permission denial, projection revocation, renderer errors, app switching, rotation and restart so the user cannot be trapped behind a black or duplicated display.
