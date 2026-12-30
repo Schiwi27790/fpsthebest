@@ -1,4 +1,6 @@
 #include <jni.h>
+#include <android/bitmap.h>
+#include <android/hardware_buffer.h>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <android/log.h>
@@ -10,6 +12,9 @@
 #include <cstdio>
 #include <vector>
 #include <mutex>
+#include <poll.h>
+#include <cerrno>
+#include <unistd.h>
 #include <string>
 
 namespace {
@@ -23,6 +28,235 @@ PFNGLQCOMFRAMEEXTRAPOLATION getFrameExtrapolation() {
 std::mutex gBloodframeMutex;
 VkInstance gHostInstance = VK_NULL_HANDLE;
 bool gBloodframeInitialized = false;
+
+BbLsfgInfo gBloodframeInfo{};
+int gBloodframeContext = -1;
+AHardwareBuffer* gInputs[2]{};
+AHardwareBuffer* gOutput = nullptr;
+uint32_t gWidth = 0, gHeight = 0;
+uint64_t gFrameNumber = 0;
+bool gPrimed = false;
+
+void releaseFrameContext() {
+    if (gBloodframeContext >= 0) {
+        bb_lsfg_destroy_context(gBloodframeContext);
+        gBloodframeContext = -1;
+    }
+    for (auto*& buffer : gInputs) {
+        if (buffer) AHardwareBuffer_release(buffer);
+        buffer = nullptr;
+    }
+    if (gOutput) AHardwareBuffer_release(gOutput);
+    gOutput = nullptr;
+    gWidth = gHeight = 0;
+    gFrameNumber = 0;
+    gPrimed = false;
+}
+
+bool allocateBuffer(AHardwareBuffer** buffer, uint32_t width, uint32_t height,
+                    uint64_t usage, std::string* error) {
+    AHardwareBuffer_Desc desc{};
+    desc.width = width;
+    desc.height = height;
+    desc.layers = 1;
+    desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+    desc.usage = usage;
+    const int result = AHardwareBuffer_allocate(&desc, buffer);
+    if (result != 0 || *buffer == nullptr) {
+        *error = "AHardwareBuffer allocation failed: " + std::to_string(result);
+        return false;
+    }
+    return true;
+}
+
+bool copyBitmapToBuffer(const AndroidBitmapInfo& info, void* pixels,
+                        AHardwareBuffer* buffer, int* fence, std::string* error) {
+    AHardwareBuffer_Desc desc{};
+    AHardwareBuffer_describe(buffer, &desc);
+    if (desc.width != info.width || desc.height != info.height ||
+        desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM) {
+        *error = "Bitmap/AHardwareBuffer dimensions or format mismatch";
+        return false;
+    }
+    void* target = nullptr;
+    const int result = AHardwareBuffer_lock(
+        buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &target);
+    if (result != 0 || target == nullptr) {
+        *error = "AHardwareBuffer CPU write lock failed: " + std::to_string(result);
+        return false;
+    }
+    const auto* src = static_cast<const uint8_t*>(pixels);
+    auto* dst = static_cast<uint8_t*>(target);
+    const size_t dstStride = static_cast<size_t>(desc.stride) * 4;
+    for (uint32_t y = 0; y < info.height; ++y) {
+        std::memcpy(dst + y * dstStride, src + y * info.stride,
+                    static_cast<size_t>(info.width) * 4);
+    }
+    const int unlockResult = AHardwareBuffer_unlock(buffer, fence);
+    if (unlockResult != 0) {
+        *error = "AHardwareBuffer CPU write unlock failed: " + std::to_string(unlockResult);
+        return false;
+    }
+    return true;
+}
+
+bool waitCloseFence(int fd) {
+    if (fd < 0) return true;
+    pollfd pfd{fd, POLLIN, 0};
+    int result;
+    do { result = poll(&pfd, 1, 5000); } while (result < 0 && errno == EINTR);
+    close(fd);
+    return result > 0 && (pfd.revents & (POLLIN | POLLERR | POLLHUP));
+}
+
+bool createFrameContext(const AndroidBitmapInfo& info, void* firstPixels,
+                        std::string* error) {
+    releaseFrameContext();
+    const uint64_t inputUsage = gBloodframeInfo.input_ahb_usage |
+        AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+    const uint64_t outputUsage = gBloodframeInfo.output_ahb_usage |
+        AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
+    if (!allocateBuffer(&gInputs[0], info.width, info.height, inputUsage, error) ||
+        !allocateBuffer(&gInputs[1], info.width, info.height, inputUsage, error) ||
+        !allocateBuffer(&gOutput, info.width, info.height, outputUsage, error)) {
+        releaseFrameContext();
+        return false;
+    }
+    int fence0 = -1, fence1 = -1;
+    if (!copyBitmapToBuffer(info, firstPixels, gInputs[0], &fence0, error) ||
+        !copyBitmapToBuffer(info, firstPixels, gInputs[1], &fence1, error)) {
+        if (fence0 >= 0) close(fence0);
+        if (fence1 >= 0) close(fence1);
+        releaseFrameContext();
+        return false;
+    }
+    if (!waitCloseFence(fence0) || !waitCloseFence(fence1)) {
+        *error = "Timed out waiting for initial AHardwareBuffer writes";
+        releaseFrameContext();
+        return false;
+    }
+    AHardwareBuffer* outputs[] = {gOutput};
+    char nativeError[1024]{};
+    gBloodframeContext = bb_lsfg_create_context(
+        gInputs[0], gInputs[1], outputs, 1, info.width, info.height,
+        VK_FORMAT_R8G8B8A8_UNORM, nativeError, sizeof(nativeError));
+    if (gBloodframeContext < 0) {
+        *error = nativeError[0] ? nativeError : "Bloodframe context creation failed";
+        releaseFrameContext();
+        return false;
+    }
+    gWidth = info.width;
+    gHeight = info.height;
+    return true;
+}
+
+bool copyBufferToBitmap(const AndroidBitmapInfo& info, void* pixels,
+                        std::string* error) {
+    AHardwareBuffer_Desc desc{};
+    AHardwareBuffer_describe(gOutput, &desc);
+    void* source = nullptr;
+    const int result = AHardwareBuffer_lock(
+        gOutput, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &source);
+    if (result != 0 || source == nullptr) {
+        *error = "Generated AHardwareBuffer CPU read lock failed: " + std::to_string(result);
+        return false;
+    }
+    const auto* src = static_cast<const uint8_t*>(source);
+    auto* dst = static_cast<uint8_t*>(pixels);
+    const size_t srcStride = static_cast<size_t>(desc.stride) * 4;
+    for (uint32_t y = 0; y < info.height; ++y) {
+        std::memcpy(dst + y * info.stride, src + y * srcStride,
+                    static_cast<size_t>(info.width) * 4);
+    }
+    int fence = -1;
+    const int unlockResult = AHardwareBuffer_unlock(gOutput, &fence);
+    if (fence >= 0) close(fence);
+    if (unlockResult != 0) {
+        *error = "Generated AHardwareBuffer unlock failed: " + std::to_string(unlockResult);
+        return false;
+    }
+    return true;
+}
+
+bool runBloodframeBitmap(JNIEnv* env, jobject input, jobject output, std::string* error) {
+    if (!gBloodframeInitialized) {
+        *error = "Bloodframe backend is not initialized";
+        return false;
+    }
+    AndroidBitmapInfo inInfo{}, outInfo{};
+    if (AndroidBitmap_getInfo(env, input, &inInfo) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        AndroidBitmap_getInfo(env, output, &outInfo) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        inInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        outInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        inInfo.width != outInfo.width || inInfo.height != outInfo.height ||
+        inInfo.width < 2 || inInfo.height < 2 ||
+        static_cast<uint64_t>(inInfo.width) * inInfo.height > 8294400ULL) {
+        *error = "Bloodframe requires matching RGBA_8888 bitmaps within supported dimensions";
+        return false;
+    }
+    void* inPixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, input, &inPixels) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        inPixels == nullptr) {
+        *error = "Could not lock captured bitmap pixels";
+        return false;
+    }
+    void* outPixels = nullptr;
+    const bool outputLocked =
+        AndroidBitmap_lockPixels(env, output, &outPixels) == ANDROID_BITMAP_RESULT_SUCCESS &&
+        outPixels != nullptr;
+    if (!outputLocked) {
+        AndroidBitmap_unlockPixels(env, input);
+        *error = "Could not lock generated bitmap pixels";
+        return false;
+    }
+
+    bool generated = false;
+    do {
+        if (gWidth != inInfo.width || gHeight != inInfo.height || gBloodframeContext < 0) {
+            if (!createFrameContext(inInfo, inPixels, error)) break;
+        }
+        if (!gPrimed) {
+            BbLsfgPresent history{};
+            char nativeError[1024]{};
+            if (bb_lsfg_present(gBloodframeContext, -1, 0, &history,
+                                nativeError, sizeof(nativeError)) != 0) {
+                *error = nativeError[0] ? nativeError : "Could not prime Bloodframe history";
+                break;
+            }
+            gPrimed = true;
+            gFrameNumber = 1;
+            break; // First frame initializes history; it is not counted as generated.
+        }
+
+        const uint32_t slot = static_cast<uint32_t>(gFrameNumber % 2);
+        int inputFence = -1;
+        if (!copyBitmapToBuffer(inInfo, inPixels, gInputs[slot], &inputFence, error)) {
+            if (inputFence >= 0) close(inputFence);
+            break;
+        }
+        BbLsfgPresent result{};
+        char nativeError[1024]{};
+        if (bb_lsfg_present(gBloodframeContext, inputFence, 1, &result,
+                            nativeError, sizeof(nativeError)) != 0) {
+            *error = nativeError[0] ? nativeError : "Bloodframe frame submission failed";
+            break;
+        }
+        ++gFrameNumber;
+        if (bb_lsfg_wait(gBloodframeContext, 5000000000ULL) != 0) {
+            *error = "Bloodframe GPU completion timed out";
+            for (int fd : result.out_ready_fd) if (fd >= 0) close(fd);
+            if (result.batch_complete_fd >= 0) close(result.batch_complete_fd);
+            break;
+        }
+        for (int fd : result.out_ready_fd) if (fd >= 0) close(fd);
+        if (result.batch_complete_fd >= 0) close(result.batch_complete_fd);
+        generated = copyBufferToBitmap(outInfo, outPixels, error);
+    } while (false);
+
+    AndroidBitmap_unlockPixels(env, output);
+    AndroidBitmap_unlockPixels(env, input);
+    return generated;
+}
 
 jstring toJavaString(JNIEnv* env, const std::string& value) {
     return env->NewStringUTF(value.c_str());
@@ -139,6 +373,7 @@ std::string initializeMakoRuntime(const char* modelPath) {
     }
 
     gHostInstance = instance;
+    gBloodframeInfo = info;
     gBloodframeInitialized = true;
 
     char diagnostics[1024]{};
@@ -160,6 +395,7 @@ std::string initializeMakoRuntime(const char* modelPath) {
 void shutdownMakoRuntime() {
     std::lock_guard<std::mutex> lock(gBloodframeMutex);
     if (!gBloodframeInitialized) return;
+    releaseFrameContext();
     bb_lsfg_shutdown();
     gBloodframeInitialized = false;
     if (gHostInstance != VK_NULL_HANDLE) {
@@ -213,4 +449,22 @@ Java_com_fpsthebest_app_capture_AdrenoFrameMotion_initializeBloodframe(
 extern "C" JNIEXPORT void JNICALL
 Java_com_fpsthebest_app_capture_AdrenoFrameMotion_shutdownBloodframe(JNIEnv*, jclass) {
     shutdownMakoRuntime();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_fpsthebest_app_capture_AdrenoFrameMotion_isBloodframeInitialized(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> lock(gBloodframeMutex);
+    return gBloodframeInitialized ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_fpsthebest_app_capture_AdrenoFrameMotion_generateBloodframeFrame(
+    JNIEnv* env, jclass, jobject input, jobject output) {
+    std::lock_guard<std::mutex> lock(gBloodframeMutex);
+    std::string error;
+    const bool generated = runBloodframeBitmap(env, input, output, &error);
+    if (!generated && !error.empty()) {
+        __android_log_print(ANDROID_LOG_WARN, "FPSTheBest", "Bloodframe: %s", error.c_str());
+    }
+    return generated ? JNI_TRUE : JNI_FALSE;
 }
