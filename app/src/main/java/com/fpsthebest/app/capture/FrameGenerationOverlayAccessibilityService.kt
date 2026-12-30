@@ -12,11 +12,14 @@ import android.view.accessibility.AccessibilityEvent
 import com.fpsthebest.app.data.AppPrefs
 
 /**
- * Trusted, non-touchable picture-in-picture output.
+ * Full-display, non-touchable AFME output layer.
  *
- * Keeping this as a small floating preview leaves the original game visible
- * underneath it, so users can compare the live game with the captured AFME
- * output. The transparent surface must never cover the display with black.
+ * The captured game image is stretched to the display bounds and composited
+ * over the still-running game at partial window opacity. This intentionally
+ * creates the two-layer visual requested by the user; it is a delayed mirror
+ * overlay, not insertion into the game's own swapchain. The surface is fully
+ * transparent until a valid frame arrives so startup/failure cannot black out
+ * the device display.
  */
 class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     private lateinit var windowManager: WindowManager
@@ -38,10 +41,8 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
         if (outputView != null) return true
         return runCatching {
             val metrics = resources.displayMetrics
-            val previewWidth = (metrics.widthPixels * 0.42f).toInt()
-                .coerceIn(1, metrics.widthPixels)
-            val previewHeight = (metrics.heightPixels * 0.42f).toInt()
-                .coerceIn(1, metrics.heightPixels)
+            val outputWidth = metrics.widthPixels.coerceAtLeast(1)
+            val outputHeight = metrics.heightPixels.coerceAtLeast(1)
 
             val glView = GLSurfaceView(this).apply {
                 setEGLContextClientVersion(3)
@@ -63,19 +64,20 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
             glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
 
             val params = WindowManager.LayoutParams(
-                previewWidth,
-                previewHeight,
+                outputWidth,
+                outputHeight,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                val margin = (12f * metrics.density).toInt()
-                x = margin
-                y = margin
-                alpha = 1f
+                gravity = Gravity.TOP or Gravity.START
+                x = 0
+                y = 0
+                // Blend the stretched capture with the live CODM layer below.
+                // Keep this below full opacity to avoid hiding the original game.
+                alpha = 0.50f
             }
             // Save references before addView so the failure path can always detach.
             renderer = frameRenderer
