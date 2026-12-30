@@ -136,7 +136,7 @@ fun EngineScreen(
         }
 
         // Hero section with ring visual
-        GameZCard(borderColor = Accent) {
+        GameZCard(borderColor = SurfaceHigh) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -221,7 +221,8 @@ fun EngineScreen(
                     },
                     enabled = !frameBoostBusy,
                     accent = Accent
-                )            }
+                )
+            }
         }
 
         // GPU Compatibility row
