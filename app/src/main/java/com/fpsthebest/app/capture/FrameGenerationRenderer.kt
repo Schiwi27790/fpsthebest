@@ -24,6 +24,8 @@ class FrameGenerationRenderer(
     private var previousIndex = -1
     private var width = 0
     private var height = 0
+    @Volatile private var surfaceWidth = 0
+    @Volatile private var surfaceHeight = 0
     private var program = 0
     private var vertexArray = 0
     private var samplerLocation = -1
@@ -67,6 +69,9 @@ class FrameGenerationRenderer(
         }
         return true
     }
+
+    fun isFeedback(frame: Bitmap): Boolean =
+        FeedbackMarker.isPresent(frame, surfaceWidth, surfaceHeight)
 
     fun isSupported(): Boolean = supportState == SUPPORT_SUPPORTED && !failed
 
@@ -128,6 +133,8 @@ class FrameGenerationRenderer(
 
     override fun onSurfaceChanged(gl: GL10?, surfaceWidth: Int, surfaceHeight: Int) {
         GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
+        this.surfaceWidth = surfaceWidth
+        this.surfaceHeight = surfaceHeight
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -180,6 +187,8 @@ class FrameGenerationRenderer(
             } else if (latestIndex >= 0) {
                 drawTexture(textures[latestIndex])
             }
+
+            if (latestIndex >= 0) FeedbackMarker.draw(surfaceHeight)
 
             drawsInWindow++
             val now = SystemClock.elapsedRealtime()

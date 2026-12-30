@@ -54,6 +54,10 @@ class CaptureProcessingService : Service() {
             stopSelf()
         }
 
+        override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+            FrameGenerationOverlayAccessibilityService.setVisible(isVisible)
+        }
+
         override fun onCapturedContentResize(width: Int, height: Int) {
             handler?.post { resizeCapture(width, height) }
         }
@@ -193,6 +197,13 @@ class CaptureProcessingService : Service() {
         try {
             val current = imageToBitmap(image)
             captured++
+            if (FrameGenerationOverlayAccessibilityService.isFeedback(current)) {
+                current.recycle()
+                fail("Capture included the output layer. Start again and choose \"A single app\", then CODM")
+                stopCapture()
+                stopSelf()
+                return
+            }
             if (bloodframeMode) {
                 val generatedBitmap = Bitmap.createBitmap(
                     current.width, current.height, Bitmap.Config.ARGB_8888
