@@ -40,7 +40,7 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
         return runCatching {
             val glView = GLSurfaceView(this).apply {
                 setEGLContextClientVersion(3)
-                preserveEGLContextOnPause = true
+                setPreserveEGLContextOnPause(true)
                 setZOrderOnTop(true)
                 holder.setFormat(PixelFormat.OPAQUE)
             }
