@@ -223,14 +223,14 @@ fun EngineScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Uses Android MediaProjection to capture the selected game window, then Qualcomm GL_QCOM_frame_extrapolation to synthesize a future frame on the Adreno GPU. A small trusted floating preview displays the captured game beside the live CODM screen, alternating captured and extrapolated frames. Select COD Mobile only in the capture prompt, not the entire display.",
+                    text = "Captures the selected game window with Android MediaProjection, then attempts Qualcomm GL_QCOM_frame_extrapolation on the Adreno GPU. The output is stretched across the full display at 50% window opacity, so the live CODM layer remains visible beneath the delayed captured/extrapolated image. Select COD Mobile only in the capture prompt, not the entire display.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(text = captureStatus, style = MaterialTheme.typography.bodySmall, color = if (captureRunning) Accent else Gray)
                 Text(
-                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. This is a separate display overlay, not replacement of CODM's internal graphics surface; it adds capture latency and may be detected by game anti-cheat.",
+                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. This is a full-screen translucent mirror overlay, not replacement of CODM's internal graphics surface or verified 2× in-game FPS. It adds capture latency and may be detected by game anti-cheat.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
