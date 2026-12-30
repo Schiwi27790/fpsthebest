@@ -49,7 +49,7 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                 prefs.interpolationFrames = generated
                 prefs.captureLatencyMs = latency
                 prefs.captureStatus = status
-                if (status.startsWith("UNSUPPORTED") || status.contains("AFME ERROR")) {
+                if (status.startsWith("UNSUPPORTED") || status.contains("ERROR")) {
                     CaptureProcessingService.stop(this)
                 }
             }
