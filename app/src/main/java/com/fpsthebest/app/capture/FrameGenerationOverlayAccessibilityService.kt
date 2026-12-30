@@ -73,7 +73,7 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
             true
         }.getOrElse {
             detachOutput()
-            prefs.captureStatus = "OVERLAY ERROR · \${it.message ?: "could not attach trusted output layer"}"
+            prefs.captureStatus = "OVERLAY ERROR · ${it.message ?: "could not attach trusted output layer"}"
             false
         }
     }
