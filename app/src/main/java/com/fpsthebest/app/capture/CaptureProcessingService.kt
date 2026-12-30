@@ -55,7 +55,7 @@ class CaptureProcessingService : Service() {
         prefs = AppPrefs(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Frame capture test", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, "GPU frame generation", NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -191,6 +191,8 @@ class CaptureProcessingService : Service() {
         runCatching { projection?.unregisterCallback(callback) }
         runCatching { projection?.stop() }
         projection = null
+        generated = FrameGenerationOverlayAccessibilityService.generatedFrames().toLong()
+        lastLatencyMs = FrameGenerationOverlayAccessibilityService.lastGpuTimeMs().toDouble()
         FrameGenerationOverlayAccessibilityService.stopOverlay()
         runCatching { worker?.quitSafely() }
         worker = null
@@ -200,7 +202,7 @@ class CaptureProcessingService : Service() {
         prefs.captureDropped = dropped.toInt()
         prefs.captureLatencyMs = lastLatencyMs.toInt()
         if (prefs.captureStatus.startsWith("CAPTURING")) {
-            prefs.captureStatus = "STOPPED · ${generated} reference frames processed"
+            prefs.captureStatus = "STOPPED · ${generated} Qualcomm AFME frames generated"
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
