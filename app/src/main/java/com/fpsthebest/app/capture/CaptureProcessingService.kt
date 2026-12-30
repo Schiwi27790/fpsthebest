@@ -42,6 +42,7 @@ class CaptureProcessingService : Service() {
     private var dropped = 0L
     private var lastLatencyMs = 0.0
     private var lastNotifyAt = 0L
+    private var lastStatsWriteAt = 0L
     private var processing = false
 
     private val callback = object : MediaProjection.Callback() {
@@ -153,12 +154,17 @@ class CaptureProcessingService : Service() {
                     if (!old.isRecycled) old.recycle()
                 }
             }
-            prefs.captureFrames = captured.toInt()
-            prefs.interpolationFrames = generated.toInt()
-            prefs.captureDropped = dropped.toInt()
-            prefs.captureLatencyMs = lastLatencyMs.toInt()
-            prefs.captureStatus = "CAPTURING · ${generated} reference frames processed · not inserted"
             val now = System.currentTimeMillis()
+            // SharedPreferences listeners drive Compose refreshes; throttle telemetry writes
+            // so the benchmark does not trigger a UI recomposition for every captured frame.
+            if (now - lastStatsWriteAt >= 500L) {
+                lastStatsWriteAt = now
+                prefs.captureFrames = captured.toInt()
+                prefs.interpolationFrames = generated.toInt()
+                prefs.captureDropped = dropped.toInt()
+                prefs.captureLatencyMs = lastLatencyMs.toInt()
+                prefs.captureStatus = "CAPTURING · ${generated} reference frames processed · not inserted"
+            }
             if (now - lastNotifyAt > 1000) {
                 lastNotifyAt = now
                 updateNotification("Captured ${captured} · processed ${generated} · ${lastLatencyMs.toInt()} ms/frame")
@@ -198,6 +204,10 @@ class CaptureProcessingService : Service() {
         runCatching { worker?.quitSafely() }
         worker = null
         handler = null
+        prefs.captureFrames = captured.toInt()
+        prefs.interpolationFrames = generated.toInt()
+        prefs.captureDropped = dropped.toInt()
+        prefs.captureLatencyMs = lastLatencyMs.toInt()
         if (prefs.captureStatus.startsWith("CAPTURING")) {
             prefs.captureStatus = "STOPPED · ${generated} reference frames processed"
         }
