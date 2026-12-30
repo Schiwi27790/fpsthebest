@@ -190,7 +190,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         prefs.overlayWanted = true
         runCatching { HudService.start(app) }
-            .onFailure { _frameBoostStatus.value = "Could not start overlay service" }
+            .onFailure {
+                prefs.overlayWanted = false
+                _frameBoostStatus.value = "Could not start overlay service: ${it.message ?: "unknown error"}"
+            }
     }
 
     fun stopOverlay() {
@@ -201,6 +204,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun boostNow() {
         if (_boosting.value) return
         _boosting.value = true
+        _boostResult.value = null
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { Booster.boost(getApplication()) }
@@ -234,29 +238,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_frameBoostBusy.value) return
         _frameBoostBusy.value = true
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            val gamePkg = _selectedGame.value ?: prefs.lastGamePackage ?: _games.value.firstOrNull()?.packageName
-            val panelMax = _deviceInfo.value?.peakRefreshRate ?: _snapshot.value?.refreshRateHz ?: 120f
-            val result = FrameBoostController.apply(
-                context = app,
-                mode = mode,
-                customHz = prefs.frameBoostCustomHz,
-                gamePackage = gamePkg,
-                panelMaxHz = panelMax,
-                prefs = prefs
-            )
-            if (result.ok) {
-                prefs.frameBoostMode = mode.name
-                prefs.frameGenMode = mode.name
-                prefs.refreshRateLock = if (mode == FrameBoostController.Mode.OFF) {
-                    "AUTO"
-                } else {
-                    prefs.frameBoostCustomHz.toString()
+            try {
+                val app = getApplication<Application>()
+                val gamePkg = _selectedGame.value ?: prefs.lastGamePackage ?: _games.value.firstOrNull()?.packageName
+                val panelMax = _deviceInfo.value?.peakRefreshRate ?: _snapshot.value?.refreshRateHz ?: 120f
+                runCatching {
+                    FrameBoostController.apply(
+                        context = app,
+                        mode = mode,
+                        customHz = prefs.frameBoostCustomHz,
+                        gamePackage = gamePkg,
+                        panelMaxHz = panelMax,
+                        prefs = prefs
+                    )
+                }.onSuccess { result ->
+                    if (result.ok) {
+                        prefs.frameBoostMode = mode.name
+                        prefs.frameGenMode = mode.name
+                        prefs.refreshRateLock = if (mode == FrameBoostController.Mode.OFF) {
+                            "AUTO"
+                        } else {
+                            prefs.frameBoostCustomHz.toString()
+                        }
+                    }
+                    _frameBoostStatus.value = result.summary
+                }.onFailure { error ->
+                    _frameBoostStatus.value = "Display request failed: ${error.message ?: "unknown error"}"
                 }
+            } finally {
+                _frameBoostBusy.value = false
+                refreshShizuku()
             }
-            _frameBoostStatus.value = result.summary
-            _frameBoostBusy.value = false
-            refreshShizuku()
         }
     }
 
