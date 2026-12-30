@@ -12,5 +12,10 @@ public final class AdrenoFrameMotion {
 
     /** True only when the linked Bloodframe v2 C API can be loaded. */
     public static native boolean hasBloodframeApi();
+
+    /** Initializes the experimental MAKO Vulkan backend; READY does not mean frames are flowing. */
+    public static native String initializeBloodframe(String verifiedModelDirectory);
+
+    public static native void shutdownBloodframe();
     public static native boolean extrapolate(int source0, int source1, int output, float scaleFactor);
 }
