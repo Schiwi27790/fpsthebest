@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fpsthebest.app.data.FrameBoostController
+import com.fpsthebest.app.capture.AdrenoFrameMotion
 import com.fpsthebest.app.ui.AppViewModel
 import com.fpsthebest.app.ui.components.GameZButton
 import com.fpsthebest.app.ui.components.GameZCard
@@ -69,6 +71,7 @@ fun EngineScreen(
     val shizukuGranted by vm.shizukuGranted.collectAsState()
     val captureStatus = vm.prefs.captureStatus
     val captureRunning = captureStatus.startsWith("CAPTURING")
+    val bloodframeApiAvailable = remember { runCatching { AdrenoFrameMotion.hasBloodframeApi() }.getOrDefault(false) }
 
     val frameGenMode = vm.prefs.frameBoostMode
 
@@ -208,7 +211,7 @@ fun EngineScreen(
             ) {
                 Column {
                     Text(text = "• ${deviceInfo?.soc ?: "SoC unavailable"}", style = MaterialTheme.typography.bodyMedium, color = White)
-                    Text(text = "Bloodframe Vulkan library build · runtime not yet activated", style = MaterialTheme.typography.bodySmall, color = Gray)
+                    Text(text = "Bloodframe v2 native API: ${if (bloodframeApiAvailable) "LINKED" else "MISSING"} · frame pipeline not yet activated", style = MaterialTheme.typography.bodySmall, color = if (bloodframeApiAvailable) Accent else Danger)
                 }
                 SegmentChip(text = "Probe details ›", selected = false, onClick = onHelpClick)
             }
