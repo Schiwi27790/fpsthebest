@@ -114,6 +114,7 @@ Adreno 740 device; they are not evidence of Adreno 825 compatibility.
 - GPU output: a separate full-screen `TYPE_ACCESSIBILITY_OVERLAY` SurfaceView alternates source frames and AFME-extrapolated frames. The accessibility service is deliberately non-inspecting and does not inject touch input.
 - Runtime extension absent: report unsupported and stop capture; do not count software blends as hardware AFME.
 - Bloodframe Vulkan shared library: pinned and built into the arm64 APK dependency graph; a JNI symbol-presence probe is implemented. This confirms library linkage only, not runtime initialization or frame generation.
+- MAKO-FG model installer: implemented in the Android app. It downloads the five pinned V1.24 assets from an immutable Hugging Face revision, verifies each SHA-256 before atomic installation in private app storage, and retains the original CC BY-NC licence. The Engine screen exposes the explicit download/verification action. Model installation alone does not initialize Bloodframe.
 - Vulkan compute runtime invocation: not implemented.
 - CODM game-surface / swapchain presentation integration: not implemented.
 - Actual in-game 2x/3x result: not implemented or verified.
