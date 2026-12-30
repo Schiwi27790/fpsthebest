@@ -115,7 +115,8 @@ Adreno 740 device; they are not evidence of Adreno 825 compatibility.
 - Runtime extension absent: report unsupported and stop capture; do not count software blends as hardware AFME.
 - Bloodframe Vulkan shared library: pinned and built into the arm64 APK dependency graph; a JNI symbol-presence probe is implemented. This confirms library linkage only, not runtime initialization or frame generation.
 - MAKO-FG model installer: implemented in the Android app. It downloads the five pinned V1.24 assets from an immutable Hugging Face revision, verifies each SHA-256 before atomic installation in private app storage, and retains the original CC BY-NC licence. The Engine screen exposes the explicit download/verification action. Model installation alone does not initialize Bloodframe.
-- Vulkan compute runtime invocation: not implemented.
+- Bloodframe MAKO runtime initialization: implemented through JNI. The app creates a Vulkan 1.1 host instance, selects the Qualcomm physical device when present, obtains the device/driver UUIDs, passes the host `vkGetInstanceProcAddr`, and calls `bb_lsfg_init_v2` with the verified model directory and 2× SDR RGBA8 configuration. Runtime diagnostics and returned AHardwareBuffer usage flags are surfaced to the app. This proves backend initialization only; no source/output AHardwareBuffers are allocated or submitted yet.
+- Vulkan AHardwareBuffer frame transport and generated-output presentation: not implemented.
 - CODM game-surface / swapchain presentation integration: not implemented.
 - Actual in-game 2x/3x result: not implemented or verified.
 
