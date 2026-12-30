@@ -17,6 +17,8 @@ target_include_directories(afme PRIVATE
 )
 
 find_library(ANDROID_LOG_LIB log)
+find_library(ANDROID_LIB android)
+find_library(ANDROID_JNIGRAPHICS_LIB jnigraphics)
 find_library(ANDROID_EGL_LIB EGL)
 find_library(ANDROID_GLES_LIB GLESv3)
 find_library(ANDROID_DL_LIB dl)
@@ -27,6 +29,8 @@ target_link_libraries(
     PRIVATE
     bloodframe
     ${ANDROID_LOG_LIB}
+    ${ANDROID_LIB}
+    ${ANDROID_JNIGRAPHICS_LIB}
     ${ANDROID_EGL_LIB}
     ${ANDROID_GLES_LIB}
     ${ANDROID_DL_LIB}
