@@ -72,7 +72,7 @@ fun EngineScreen(
     val captureStatus = vm.prefs.captureStatus
     val captureRunning = captureStatus.startsWith("CAPTURING")
 
-    val frameGenMode = vm.prefs.frameGenMode
+    val frameGenMode = vm.prefs.frameBoostMode
 
     Column(
         modifier = Modifier
@@ -253,8 +253,6 @@ fun EngineScreen(
                     text = "AUTO",
                     selected = frameGenMode == "OFF",
                     onClick = {
-                        vm.prefs.frameGenMode = "OFF"
-                        vm.prefs.frameBoostMode = "OFF"
                         vm.applyFrameBoost(FrameBoostController.Mode.OFF)
                     }
                 )
@@ -263,8 +261,6 @@ fun EngineScreen(
                         text = "$hz Hz",
                         selected = frameGenMode == "CUSTOM" && vm.prefs.frameBoostCustomHz == hz,
                         onClick = {
-                            vm.prefs.frameGenMode = "CUSTOM"
-                            vm.prefs.frameBoostMode = "CUSTOM"
                             vm.applyCustomHz(hz)
                             vm.applyFrameBoost(FrameBoostController.Mode.CUSTOM)
                         }
