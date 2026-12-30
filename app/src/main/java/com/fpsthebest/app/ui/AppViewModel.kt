@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fpsthebest.app.capture.MakoModelInstaller
 import com.fpsthebest.app.data.AppPrefs
 import com.fpsthebest.app.data.Booster
 import com.fpsthebest.app.data.BoostResult
@@ -79,6 +80,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _frameBoostStatus = MutableStateFlow("")
     val frameBoostStatus: StateFlow<String> = _frameBoostStatus.asStateFlow()
+
+    private val _makoModelStatus = MutableStateFlow("MAKO model not installed")
+    val makoModelStatus: StateFlow<String> = _makoModelStatus.asStateFlow()
 
     private val _shizukuAvailable = MutableStateFlow(false)
     val shizukuAvailable: StateFlow<Boolean> = _shizukuAvailable.asStateFlow()
@@ -166,6 +170,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _shizukuGranted.value = runCatching {
             available && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
+    }
+
+    fun installMakoModel() {
+        if (_makoModelStatus.value.startsWith("DOWNLOADING")) return
+        _makoModelStatus.value = "DOWNLOADING · verifying pinned MAKO-FG V1.24 files"
+        viewModelScope.launch {
+            runCatching { MakoModelInstaller.install(getApplication()) }
+                .onSuccess { directory ->
+                    _makoModelStatus.value = "VERIFIED · model ready at ${directory.absolutePath} · non-commercial use only"
+                }
+                .onFailure { error ->
+                    _makoModelStatus.value = "MODEL ERROR · ${error.message ?: "download or verification failed"}"
+                }
+        }
     }
 
     fun requestShizukuPermission() {
