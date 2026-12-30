@@ -37,7 +37,7 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
-    private fun attachOutput(): Boolean {
+    private fun attachOutput(bloodframeMode: Boolean): Boolean {
         if (outputView != null) return true
         return runCatching {
             val metrics = resources.displayMetrics
@@ -51,7 +51,7 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                 setZOrderOnTop(true)
                 holder.setFormat(PixelFormat.TRANSLUCENT)
             }
-            val frameRenderer = FrameGenerationRenderer { status, source, generated, latency, _ ->
+            val frameRenderer = FrameGenerationRenderer(bloodframeMode) { status, source, generated, latency, _ ->
                 prefs.captureFrames = source
                 prefs.interpolationFrames = generated
                 prefs.captureLatencyMs = latency
@@ -127,7 +127,7 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
         fun isConnected(): Boolean = instance != null
 
         @JvmStatic
-        fun startOverlay(): Boolean = instance?.attachOutput() == true
+        fun startOverlay(bloodframeMode: Boolean = false): Boolean = instance?.attachOutput(bloodframeMode) == true
 
         @JvmStatic
         fun stopOverlay() {
@@ -143,6 +143,16 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                 return false
             }
             return currentRenderer.submitFrame(bitmap)
+        }
+
+        @JvmStatic
+        fun submitGeneratedFrame(bitmap: android.graphics.Bitmap): Boolean {
+            val currentRenderer = instance?.renderer
+            if (currentRenderer == null) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+                return false
+            }
+            return currentRenderer.submitGeneratedFrame(bitmap)
         }
 
         @JvmStatic

@@ -13,10 +13,12 @@ import javax.microedition.khronos.opengles.GL10
  * until the first valid source frame is ready.
  */
 class FrameGenerationRenderer(
+    private val bloodframeMode: Boolean = false,
     private val onStatus: (String, Int, Int, Int, Int) -> Unit
 ) : GLSurfaceView.Renderer {
     private val pendingLock = Any()
     private var pendingBitmap: Bitmap? = null
+    private var pendingIsGenerated = false
     private val textures = IntArray(3)
     private var latestIndex = -1
     private var previousIndex = -1
@@ -48,6 +50,20 @@ class FrameGenerationRenderer(
         synchronized(pendingLock) {
             pendingBitmap?.let { if (!it.isRecycled) it.recycle() }
             pendingBitmap = bitmap
+            pendingIsGenerated = false
+        }
+        return true
+    }
+
+    fun submitGeneratedFrame(bitmap: Bitmap): Boolean {
+        if (!bloodframeMode || failed) {
+            bitmap.recycle()
+            return false
+        }
+        synchronized(pendingLock) {
+            pendingBitmap?.let { if (!it.isRecycled) it.recycle() }
+            pendingBitmap = bitmap
+            pendingIsGenerated = true
         }
         return true
     }
@@ -66,18 +82,18 @@ class FrameGenerationRenderer(
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
 
-        val extensionCount = IntArray(1)
-        GLES30.glGetIntegerv(GLES30.GL_NUM_EXTENSIONS, extensionCount, 0)
-        val extensionListed = (0 until extensionCount[0]).any {
-            GLES30.glGetStringi(GLES30.GL_EXTENSIONS, it) == "GL_QCOM_frame_extrapolation"
-        }
-        val entryPointAvailable = runCatching {
-            AdrenoFrameMotion.hasFrameExtrapolation()
-        }.getOrDefault(false)
-        supportState = if (extensionListed && entryPointAvailable) {
-            SUPPORT_SUPPORTED
+        if (bloodframeMode) {
+            supportState = SUPPORT_SUPPORTED
         } else {
-            SUPPORT_UNSUPPORTED
+            val extensionCount = IntArray(1)
+            GLES30.glGetIntegerv(GLES30.GL_NUM_EXTENSIONS, extensionCount, 0)
+            val extensionListed = (0 until extensionCount[0]).any {
+                GLES30.glGetStringi(GLES30.GL_EXTENSIONS, it) == "GL_QCOM_frame_extrapolation"
+            }
+            val entryPointAvailable = runCatching {
+                AdrenoFrameMotion.hasFrameExtrapolation()
+            }.getOrDefault(false)
+            supportState = if (extensionListed && entryPointAvailable) SUPPORT_SUPPORTED else SUPPORT_UNSUPPORTED
         }
         if (supportState == SUPPORT_UNSUPPORTED) {
             reportFailure("UNSUPPORTED · Qualcomm GL_QCOM_frame_extrapolation is not exposed by this driver")
@@ -104,7 +120,8 @@ class FrameGenerationRenderer(
             return
         }
         onStatus(
-            "AFME READY · transparent output waiting for first captured frame",
+            if (bloodframeMode) "BLOODFRAME READY · transparent output waiting for generated frames"
+            else "AFME READY · transparent output waiting for first captured frame",
             sourceFrames, generatedFrames, lastGpuTimeMs, 0
         )
     }
@@ -119,23 +136,30 @@ class FrameGenerationRenderer(
         if (supportState != SUPPORT_SUPPORTED || program == 0 || failed) return
 
         try {
-            val incoming = synchronized(pendingLock) {
+            val pending = synchronized(pendingLock) {
                 val frame = pendingBitmap
+                val generated = pendingIsGenerated
                 pendingBitmap = null
-                frame
+                pendingIsGenerated = false
+                frame to generated
             }
+            val incoming = pending.first
 
             if (incoming != null) {
+                val generatedInput = pending.second
                 try {
                     uploadSource(incoming)
                 } finally {
                     if (!incoming.isRecycled) incoming.recycle()
                 }
-                if (latestIndex >= 0) {
+                if (bloodframeMode && generatedInput) {
+                    generatedFrames++
+                    lastOutputWasExtrapolated = true
+                } else {
                     lastOutputWasExtrapolated = false
-                    drawTexture(textures[latestIndex])
                 }
-            } else if (extrapolationPending && previousIndex >= 0 && latestIndex >= 0) {
+                if (latestIndex >= 0) drawTexture(textures[latestIndex])
+            } else if (!bloodframeMode && extrapolationPending && previousIndex >= 0 && latestIndex >= 0) {
                 val started = SystemClock.elapsedRealtimeNanos()
                 val success = AdrenoFrameMotion.extrapolate(
                     textures[previousIndex], textures[latestIndex], textures[2], 0.5f
@@ -162,7 +186,8 @@ class FrameGenerationRenderer(
             if (now - lastStatsAt >= 1000L) {
                 val outputDrawHz = drawsInWindow * 1000 / (now - lastStatsAt).toInt().coerceAtLeast(1)
                 onStatus(
-                    "CAPTURING · AFME ACTIVE · source $sourceFrames · generated $generatedFrames · overlay draw $outputDrawHz Hz",
+                    if (bloodframeMode) "CAPTURING · BLOODFRAME MAKO ACTIVE · source $sourceFrames · generated $generatedFrames · overlay draw $outputDrawHz Hz"
+                    else "CAPTURING · AFME ACTIVE · source $sourceFrames · generated $generatedFrames · overlay draw $outputDrawHz Hz",
                     sourceFrames, generatedFrames, lastGpuTimeMs, outputDrawHz
                 )
                 drawsInWindow = 0

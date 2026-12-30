@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fpsthebest.app.data.FrameBoostController
+import com.fpsthebest.app.capture.AdrenoFrameMotion
 import com.fpsthebest.app.ui.AppViewModel
 import com.fpsthebest.app.ui.components.GameZButton
 import com.fpsthebest.app.ui.components.GameZCard
@@ -66,9 +68,11 @@ fun EngineScreen(
     val supportedModes by vm.displayModes.collectAsState()
     val frameBoostBusy by vm.frameBoostBusy.collectAsState()
     val frameBoostStatus by vm.frameBoostStatus.collectAsState()
+    val makoModelStatus by vm.makoModelStatus.collectAsState()
     val shizukuGranted by vm.shizukuGranted.collectAsState()
     val captureStatus = vm.prefs.captureStatus
     val captureRunning = captureStatus.startsWith("CAPTURING")
+    val bloodframeApiAvailable = remember { runCatching { AdrenoFrameMotion.hasBloodframeApi() }.getOrDefault(false) }
 
     val frameGenMode = vm.prefs.frameBoostMode
 
@@ -161,7 +165,7 @@ fun EngineScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "QUALCOMM AFME",
+                            text = "VULKAN BACKEND STATUS",
                             style = MaterialTheme.typography.labelMedium,
                             color = Accent,
                             fontWeight = FontWeight.Bold,
@@ -169,7 +173,7 @@ fun EngineScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (captureRunning) "GPU FRAME OUTPUT · ACTIVE" else "GPU FRAME OUTPUT · READY",
+                            text = if (captureRunning) "CAPTURE SESSION · ACTIVE" else "FRAME OUTPUT · NOT VERIFIED",
                             style = MaterialTheme.typography.labelMedium,
                             color = Gray,
                             fontWeight = FontWeight.Bold
@@ -191,7 +195,7 @@ fun EngineScreen(
                 )
                 Spacer(Modifier.height(24.dp))
                 GameZButton(
-                    text = if (captureRunning) "STOP FRAME GENERATION" else "START FRAME GENERATION",
+                    text = if (captureRunning) "STOP FRAME GENERATION" else if (makoModelStatus.startsWith("VULKAN BACKEND INITIALIZED")) "START MAKO VULKAN FRAME GENERATION" else "START AFME OVERLAY PROTOTYPE",
                     onClick = { if (captureRunning) onCaptureStop() else onCaptureRequest() },
                     enabled = true,
                     accent = Accent
@@ -208,7 +212,7 @@ fun EngineScreen(
             ) {
                 Column {
                     Text(text = "• ${deviceInfo?.soc ?: "SoC unavailable"}", style = MaterialTheme.typography.bodyMedium, color = White)
-                    Text(text = "Qualcomm GL AFME runtime capability check", style = MaterialTheme.typography.bodySmall, color = Gray)
+                    Text(text = "Bloodframe v2 native API: ${if (bloodframeApiAvailable) "LINKED" else "MISSING"} · AHardwareBuffer pipeline ${if (makoModelStatus.startsWith("VULKAN BACKEND INITIALIZED")) "READY" else "NOT INITIALIZED"}", style = MaterialTheme.typography.bodySmall, color = if (bloodframeApiAvailable) Accent else Danger)
                 }
                 SegmentChip(text = "Probe details ›", selected = false, onClick = onHelpClick)
             }
@@ -217,26 +221,43 @@ fun EngineScreen(
         GameZCard {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "GPU frame-generation output",
+                    text = "Frame-generation integration status",
                     style = MaterialTheme.typography.titleSmall,
                     color = White,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Captures the selected game window with Android MediaProjection, then attempts Qualcomm GL_QCOM_frame_extrapolation on the Adreno GPU. The output is stretched across the full display at 50% window opacity, so the live CODM layer remains visible beneath the delayed captured/extrapolated image. Select COD Mobile only in the capture prompt, not the entire display.",
+                    text = "The app now allocates session AHardwareBuffers using Bloodframe's reported usage flags, copies captured RGBA frames into alternating input buffers, primes temporal history, submits each subsequent frame to MAKO-FG, waits for GPU completion, reads the generated output buffer, and sends generated bitmaps to a separate overlay. This is an experimental CPU-transfer prototype; it is not insertion into CODM's internal swapchain and does not prove 2× in-game FPS.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "MAKO-FG V1.24 model · external download · CC BY-NC 4.0 · non-commercial use only. Attribution: MAKO FG by Eugenio Segala.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Gray
+                )
+                GameZButton(
+                    text = if (makoModelStatus.startsWith("DOWNLOADING")) "VERIFYING MAKO MODEL…" else if (makoModelStatus.startsWith("VULKAN BACKEND INITIALIZED")) "MAKO MODEL + VULKAN READY" else "DOWNLOAD, VERIFY & INITIALIZE MAKO VULKAN",
+                    onClick = { vm.installMakoModel() },
+                    enabled = !makoModelStatus.startsWith("DOWNLOADING") && !captureRunning,
+                    accent = Accent
+                )
+                Text(
+                    text = makoModelStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (makoModelStatus.startsWith("VULKAN BACKEND INITIALIZED")) Accent else if (makoModelStatus.startsWith("VULKAN INIT ERROR") || makoModelStatus.startsWith("MODEL ERROR")) Danger else Gray
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(text = captureStatus, style = MaterialTheme.typography.bodySmall, color = if (captureRunning) Accent else Gray)
                 Text(
-                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. This is a full-screen translucent mirror overlay, not replacement of CODM's internal graphics surface or verified 2× in-game FPS. It adds capture latency and may be detected by game anti-cheat.",
+                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. The MAKO output is shown in a separate overlay, not inserted into CODM's internal graphics surface. It cannot be described as verified 2× in-game FPS. The experimental CPU read/write path may add latency and must be benchmarked on the target device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Captured ${vm.prefs.captureFrames} · AFME generated ${vm.prefs.interpolationFrames} · GPU extrapolation ${vm.prefs.captureLatencyMs} ms",
+                    text = "Captured ${vm.prefs.captureFrames} · generated ${vm.prefs.interpolationFrames} · processing ${vm.prefs.captureLatencyMs} ms",
                     style = MaterialTheme.typography.labelSmall,
                     color = Gray
                 )

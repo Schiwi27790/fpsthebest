@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fpsthebest.app.capture.AdrenoFrameMotion
+import com.fpsthebest.app.capture.MakoModelInstaller
 import com.fpsthebest.app.data.AppPrefs
 import com.fpsthebest.app.data.Booster
 import com.fpsthebest.app.data.BoostResult
@@ -79,6 +81,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _frameBoostStatus = MutableStateFlow("")
     val frameBoostStatus: StateFlow<String> = _frameBoostStatus.asStateFlow()
+
+    private val _makoModelStatus = MutableStateFlow("MAKO model not installed")
+    val makoModelStatus: StateFlow<String> = _makoModelStatus.asStateFlow()
 
     private val _shizukuAvailable = MutableStateFlow(false)
     val shizukuAvailable: StateFlow<Boolean> = _shizukuAvailable.asStateFlow()
@@ -166,6 +171,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _shizukuGranted.value = runCatching {
             available && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
+    }
+
+    fun installMakoModel() {
+        if (_makoModelStatus.value.startsWith("DOWNLOADING")) return
+        _makoModelStatus.value = "DOWNLOADING · verifying pinned MAKO-FG V1.24 files"
+        viewModelScope.launch {
+            runCatching {
+                val directory = MakoModelInstaller.install(getApplication())
+                val runtimeResult = withContext(Dispatchers.IO) {
+                    AdrenoFrameMotion.initializeBloodframe(directory.absolutePath)
+                }
+                if (!runtimeResult.startsWith("READY|")) {
+                    throw IllegalStateException(runtimeResult.removePrefix("ERROR|"))
+                }
+                runtimeResult
+            }.onSuccess { diagnostics ->
+                _makoModelStatus.value =
+                    "VULKAN BACKEND INITIALIZED · $diagnostics · ready for capture-session AHardwareBuffers"
+            }.onFailure { error ->
+                _makoModelStatus.value =
+                    "VULKAN INIT ERROR · ${error.message ?: "model verification or runtime initialization failed"}"
+            }
+        }
     }
 
     fun requestShizukuPermission() {
