@@ -22,12 +22,14 @@ import com.fpsthebest.app.data.AppPrefs
  */
 class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     private lateinit var windowManager: WindowManager
+    private lateinit var prefs: AppPrefs
     private var outputView: GLSurfaceView? = null
     private var renderer: FrameGenerationRenderer? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        prefs = AppPrefs(this)
         instance = this
     }
 
@@ -44,7 +46,6 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                 holder.setFormat(PixelFormat.OPAQUE)
             }
             val frameRenderer = FrameGenerationRenderer(this) { status, source, generated, latency, drawHz ->
-                val prefs = AppPrefs(this)
                 prefs.captureFrames = source
                 prefs.interpolationFrames = generated
                 prefs.captureLatencyMs = latency
@@ -74,7 +75,7 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
             outputView = glView
             true
         }.getOrElse {
-            AppPrefs(this).captureStatus = "OVERLAY ERROR · ${it.message ?: "could not attach trusted output layer"}"
+            prefs.captureStatus = "OVERLAY ERROR · ${it.message ?: "could not attach trusted output layer"}"
             false
         }
     }
