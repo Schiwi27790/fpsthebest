@@ -1,5 +1,6 @@
 package com.fpsthebest.app.capture
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -68,7 +69,7 @@ class CaptureProcessingService : Service() {
         }
         val code = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data = intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
-        if (code != RESULT_OK || data == null) {
+        if (code != Activity.RESULT_OK || data == null) {
             fail("Screen-capture permission data missing")
             stopSelf()
             return START_NOT_STICKY
