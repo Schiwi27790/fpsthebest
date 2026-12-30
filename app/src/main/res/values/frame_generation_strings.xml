@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_generation_accessibility_description">Creates a trusted, non-touchable display layer for the optional game frame-generation preview. It does not read screen text, inspect app windows, or inject touch input. It is used only while the user starts a screen-capture session.</string>
+</resources>
