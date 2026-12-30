@@ -80,16 +80,25 @@ The supplied diagnostic report shows Vulkan 1.3 and FP16 arithmetic support, but
 
 ## Current repository implementation
 
-- CPU block-matching interpolation reference: implemented.
+- CPU block-matching interpolation reference: retained as a reference only.
 - Existing display refresh/Game Mode controller: requests Android settings only; it does not generate frames.
-- MediaProjection capture + CPU interpolation benchmark: implemented as a consent-based foreground service; generated frames are measured and discarded.
+- Qualcomm AFME prototype: calls the public `GL_QCOM_frame_extrapolation` entry point from an OpenGL ES 3 context after checking the runtime extension string and function pointer.
+- MediaProjection capture: captures the user-selected app into an ImageReader, bounded to a maximum 1280-pixel dimension in this prototype.
+- GPU output: a separate full-screen `TYPE_ACCESSIBILITY_OVERLAY` SurfaceView alternates source frames and AFME-extrapolated frames. The accessibility service is deliberately non-inspecting and does not inject touch input.
+- Runtime extension absent: report unsupported and stop capture; do not count software blends as hardware AFME.
 - Vulkan compute backend: not implemented.
-- Game-surface presentation integration: not implemented.
+- CODM game-surface / swapchain presentation integration: not implemented.
 - Actual in-game 2x/3x result: not implemented or verified.
 
-## Capture test limitations
+## AFME overlay prototype limitations
 
-The in-app Capture Test requests Android MediaProjection consent, reads frames through an app-owned ImageReader, and reports captured, interpolated, dropped and processing-latency counters. It deliberately discards generated bitmaps after measurement. It does not render a replacement frame, does not change the selected app's SurfaceFlinger layer, and does not create an in-game FPS multiplier. Android may allow the user to select a single app during the consent flow; capture availability and dimensions remain device/OS dependent.
+The prototype requests MediaProjection consent, and the user must choose the CODM app window rather than the entire display to avoid capturing its own output layer. It uploads captured bitmaps to GLES textures, calls `glExtrapolateTex2DQCOM(src0, src1, output, 0.5)`, then draws the result into a separate trusted accessibility overlay. This follows Qualcomm's published AFME sample pattern of alternating traditional and extrapolated frames.
+
+This is not direct insertion into CODM's BufferQueue or SurfaceFlinger layer. It is a delayed mirror overlay. Capture-to-display latency, capture restrictions, anti-cheat behavior, touch pass-through and thermal stability require physical-device testing. The accessibility service is used only to create a trusted non-touchable output layer; it declares no window-content access and does not inject input. Users must explicitly enable it.
+
+The reference chipset is Snapdragon 8s Gen 4 (SM8735 / Adreno 825), whose Qualcomm product brief lists Adreno Frame Motion Engine 2.0. That product feature does not prove the installed OEM driver exposes `GL_QCOM_frame_extrapolation`; the app checks the exact extension and function at runtime. The public Adreno Neural Fusion SDK is not currently compatible with this chipset: its public requirements list Snapdragon 8 Elite Gen 6 and newer.
+
+Android's app-window capture mode should be selected. Full-display capture can include the output overlay and create recursive feedback.
 
 ## Acceptance criteria before claiming frame generation
 
