@@ -299,7 +299,10 @@ class CaptureProcessingService : Service() {
         private const val CHANNEL_ID = "fps_capture"
         private const val NOTIFICATION_ID = 821
         fun stop(context: Context) {
-            context.startService(Intent(context, CaptureProcessingService::class.java).setAction(ACTION_STOP))
+            // stopService is safe when called from the GL renderer while the app
+            // is backgrounded; starting a new service for a stop request can be
+            // rejected by Android's background-service restrictions.
+            context.stopService(Intent(context, CaptureProcessingService::class.java))
         }
     }
 }
