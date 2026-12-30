@@ -96,7 +96,7 @@ class FrameGenerationRenderer(
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
         }
         onStatus(
-            "AFME READY · Qualcomm frame extrapolation extension verified",
+            "CAPTURING · AFME READY · Qualcomm frame extrapolation extension verified",
             sourceFrames, generatedFrames, lastGpuTimeMs, 0
         )
     }
