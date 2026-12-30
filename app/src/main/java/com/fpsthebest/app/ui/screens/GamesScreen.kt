@@ -152,7 +152,7 @@ fun GamesScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 SegmentChip(
                                     text = profile.label,
-                                    selected = false,
+                                    selected = true,
                                     onClick = {
                                         val profiles = GameProfile.values()
                                         val next = profiles[(profiles.indexOf(profile) + 1) % profiles.size]
