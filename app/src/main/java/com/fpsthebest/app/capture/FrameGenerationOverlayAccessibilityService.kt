@@ -49,6 +49,9 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                 prefs.interpolationFrames = generated
                 prefs.captureLatencyMs = latency
                 prefs.captureStatus = status
+                if (status.startsWith("UNSUPPORTED") || status.contains("AFME ERROR")) {
+                    CaptureProcessingService.stop(this)
+                }
             }
             glView.setRenderer(frameRenderer)
             glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
@@ -77,6 +80,10 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     }
 
     private fun detachOutput() {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { detachOutput() }
+            return
+        }
         renderer?.releasePending()
         outputView?.let { view -> runCatching { windowManager.removeView(view) } }
         outputView = null
@@ -128,5 +135,11 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
 
         @JvmStatic
         fun isFrameGenerationSupported(): Boolean = instance?.renderer?.isSupported() == true
+
+        @JvmStatic
+        fun generatedFrames(): Int = instance?.renderer?.generatedFrames ?: 0
+
+        @JvmStatic
+        fun lastGpuTimeMs(): Int = instance?.renderer?.lastGpuTimeMs ?: 0
     }
 }
