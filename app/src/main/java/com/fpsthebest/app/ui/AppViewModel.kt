@@ -273,7 +273,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         prefs.frameBoostCustomHz = hz
     }
 
-    fun consumeStatusMessage() {
+    fun openHelp() {\n        PlatformUtils.openUrl(getApplication(), "https://github.com/Schiwi27790/fpsthebest/wiki")\n    }\n\n    fun consumeStatusMessage() {
         _frameBoostStatus.value = ""
     }
 
