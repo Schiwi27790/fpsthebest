@@ -188,7 +188,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 runtimeResult
             }.onSuccess { diagnostics ->
                 _makoModelStatus.value =
-                    "VULKAN BACKEND INITIALIZED · $diagnostics · no frame buffers connected yet"
+                    "VULKAN BACKEND INITIALIZED · $diagnostics · ready for capture-session AHardwareBuffers"
             }.onFailure { error ->
                 _makoModelStatus.value =
                     "VULKAN INIT ERROR · ${error.message ?: "model verification or runtime initialization failed"}"
