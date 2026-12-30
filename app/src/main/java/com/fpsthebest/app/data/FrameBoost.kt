@@ -19,15 +19,12 @@ import rikka.shizuku.SystemServiceHelper
  * This controller does NOT synthesize or present intermediate frames.
  * It requests Android display refresh-rate settings and per-game Game Mode hints only.
  *
- * What this DOES (real, honest FPS improvements on non-rooted Android):
- * 1. Refresh rate locking (min/peak Hz) - forces display to target Hz
- * 2. Game Mode API (Performance/Battery/Custom) - Android 11+ per-game GPU/CPU hints
- * 3. No frame interpolation, game-surface replacement, or generated-frame presentation is performed.
- * 4. Sustained Performance Mode - prevents thermal throttling
- * 5. Fixed Performance Mode - locks GPU/CPU frequencies (limited device support)
+ * This submits refresh-rate setting and Android Game Mode shell requests. A successful
+ * shell exit confirms only that the command was accepted; OEM policy may ignore or
+ * override the requested mode. The active display mode is measured separately.
  *
- * "2x", "3x" labels describe target refresh-rate multipliers relative to 60 Hz baseline,
- * capped by the panel's maximum refresh rate.
+ * This controller does not guarantee higher game FPS, lock GPU/CPU clocks, prevent
+ * thermal throttling, interpolate frames, or replace another app's display surface.
  */
 object FrameBoostController {
 
@@ -106,7 +103,7 @@ object FrameBoostController {
             val res = runCommands(cmds)
             return@withContext Result(
                 ok = res.ok,
-                summary = if (res.ok) "Display refresh override reset" else "Reset failed: ${res.output.take(120)}",
+                summary = if (res.ok) "Display refresh reset command accepted; active mode is measured separately" else "Reset command failed: ${res.output.take(120)}",
                 usedShizuku = true
             )
         }
@@ -154,10 +151,10 @@ object FrameBoostController {
         val res = runCommands(cmds)
         val summary = if (res.ok) {
             val parts = mutableListOf<String>()
-            parts.add("${mode.label} boost applied")
+            parts.add("Refresh-rate request accepted")
             parts.add("${targetRounded.toInt()} Hz")
             
-            val interventionDesc = " · display/Game Mode request only; no frame synthesis"
+            val interventionDesc = " · requested ${targetRounded.toInt()} Hz; active mode may differ; no frame synthesis"
             parts.add(interventionDesc)
             
             if (targetHz >= panelMaxHz - 0.5f) parts.add("(panel max)")
