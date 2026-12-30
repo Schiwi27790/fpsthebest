@@ -234,10 +234,7 @@ fun EngineScreen(
                     Text(text = "• ${deviceInfo?.soc ?: "Adreno (TM) 825"}", style = MaterialTheme.typography.bodyMedium, color = White)
                     Text(text = "Vulkan runtime probe not yet available", style = MaterialTheme.typography.bodySmall, color = Gray)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SegmentChip(text = "Guaranteed", selected = false, onClick = { })
-                    SegmentChip(text = "Verified Working ›", selected = false, onClick = { })
-                }
+                SegmentChip(text = "Probe details ›", selected = false, onClick = onHelpClick)
             }
         }
 
@@ -250,7 +247,7 @@ fun EngineScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "A CPU motion-compensated interpolation reference is implemented. It is not yet connected to live screen capture or game-surface presentation. 2×/3× selections do not currently generate extra in-game frames.",
+                    text = "This build can request display refresh and Android Game Mode settings. It does not generate or insert extra frames into games. The interpolation code is a separate offline reference and is not connected to live capture.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
@@ -264,7 +261,7 @@ fun EngineScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("FRAME GENERATION")
+                SectionLabel("REFRESH MODE · NO FRAME INSERTION")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SegmentChip(text = "OFF", selected = frameGenMode == "OFF", onClick = { 
                         vm.prefs.frameGenMode = "OFF"
@@ -327,7 +324,7 @@ fun EngineScreen(
                 Spacer(Modifier.height(8.dp))
                 SliderRow(
                     label = "Fine-tune",
-                    subtitle = "Lower values reduce GPU load and heat on mid-range chips.",
+                    subtitle = "Saved as a preference only; no render pipeline consumes this value yet.",
                     value = if (flowScale == -1) 100f else flowScale.toFloat(),
                     onValueChange = { vm.prefs.flowScale = it.toInt() },
                     min = 10f,
@@ -344,7 +341,7 @@ fun EngineScreen(
                 Spacer(Modifier.height(8.dp))
                 SliderRow(
                     label = "Spatial Sharpness",
-                    subtitle = "Edge enhancement for cleaner detail",
+                    subtitle = "Saved as a preference only; live image processing is not connected.",
                     value = spatialSharpness.toFloat(),
                     onValueChange = { vm.prefs.spatialSharpness = it.toInt() },
                     min = 0f,
@@ -354,7 +351,7 @@ fun EngineScreen(
                 Spacer(Modifier.height(8.dp))
                 ToggleRow(
                     title = "HDR Vibrance",
-                    subtitle = "Enhances color saturation and dynamic range",
+                    subtitle = "Saved as a preference only; live image processing is not connected.",
                     checked = hdrVibranceEnabled,
                     onCheckedChange = { vm.prefs.hdrVibranceEnabled = it }
                 )
