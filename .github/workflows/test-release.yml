@@ -1,0 +1,33 @@
+name: Test pre-release
+
+on:
+  push:
+    branches:
+      - 'release/**'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: sudo apt-get update && sudo apt-get install -y glslang-tools
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk fpsthebest-test.apk
+          gh release create "test-${GITHUB_RUN_NUMBER}" fpsthebest-test.apk \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Test ${GITHUB_RUN_NUMBER}: duplicate CODM image fix" \
+            --notes "Untested on a device (see PR #9). Debug build: uninstall the old app first if install fails. When starting capture, choose A single app, then CODM."
