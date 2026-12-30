@@ -6,6 +6,7 @@ on:
       - main
       - work/real-frame-interpolation-core
       - fix/feature-truth-and-controls-v2
+      - feature/qualcomm-afme-game-overlay
   pull_request:
   workflow_dispatch:
 
