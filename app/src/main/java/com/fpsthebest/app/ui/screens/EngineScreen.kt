@@ -64,6 +64,8 @@ fun EngineScreen(
 ) {
     val context = LocalContext.current
     val deviceInfo by vm.deviceInfo.collectAsState()
+    val snapshot by vm.snapshot.collectAsState()
+    val supportedModes by vm.displayModes.collectAsState()
     val frameBoostBusy by vm.frameBoostBusy.collectAsState()
     val frameBoostStatus by vm.frameBoostStatus.collectAsState()
     val shizukuGranted by vm.shizukuGranted.collectAsState()
@@ -71,12 +73,6 @@ fun EngineScreen(
     val captureRunning = captureStatus.startsWith("CAPTURING")
 
     val frameGenMode = vm.prefs.frameGenMode
-    val competitiveLowLatency = vm.prefs.competitiveLowLatency
-    val flowScale = vm.prefs.flowScale
-    val spatialSharpness = vm.prefs.spatialSharpness
-    val hdrVibranceEnabled = vm.prefs.hdrVibranceEnabled
-    val hdrVibrance = vm.prefs.hdrVibrance
-    val visualFilter = vm.prefs.visualFilter
 
     Column(
         modifier = Modifier
@@ -175,7 +171,7 @@ fun EngineScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (captureRunning) "CAPTURE TEST · ACTIVE" else "CAPTURE TEST · READY",
+                            text = if (captureRunning) "CAPTURE BENCHMARK · ACTIVE" else "CPU REFERENCE · IDLE",
                             style = MaterialTheme.typography.labelMedium,
                             color = Gray,
                             fontWeight = FontWeight.Bold
@@ -183,21 +179,15 @@ fun EngineScreen(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                // Large multiplier status
                 Text(
-                    text = when (frameGenMode) {
-                        "X2" -> "2.0×"
-                        "X3" -> "3.0×"
-                        "CUSTOM" -> "${vm.prefs.frameBoostCustomHz / 60}.0×"
-                        else -> "OFF"
-                    },
+                    text = snapshot?.refreshRateHz?.let { "${it.toInt()} Hz" } ?: "— Hz",
                     fontSize = 48.sp,
                     fontWeight = FontWeight.Black,
                     color = White
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "${deviceInfo?.peakRefreshRate?.toInt() ?: 120} Hz · ${deviceInfo?.soc ?: "Adreno (TM) 825"}",
+                    text = "${deviceInfo?.model ?: "Device information unavailable"} · measured display refresh rate",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Gray
                 )
@@ -220,7 +210,7 @@ fun EngineScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(text = "• ${deviceInfo?.soc ?: "Adreno (TM) 825"}", style = MaterialTheme.typography.bodyMedium, color = White)
+                    Text(text = "• ${deviceInfo?.soc ?: "SoC unavailable"}", style = MaterialTheme.typography.bodyMedium, color = White)
                     Text(text = "Vulkan runtime probe not yet available", style = MaterialTheme.typography.bodySmall, color = Gray)
                 }
                 SegmentChip(text = "Probe details ›", selected = false, onClick = onHelpClick)
@@ -250,140 +240,43 @@ fun EngineScreen(
             }
         }
 
-        // FRAME GENERATION section
         GameZCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SectionLabel("DISPLAY REFRESH REQUEST")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SegmentChip(text = "OFF", selected = frameGenMode == "OFF", onClick = { 
+            SectionLabel("DISPLAY REFRESH REQUEST")
+            Text(
+                "These controls request supported Android display refresh rates through Shizuku. They do not generate or insert frames.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Gray
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SegmentChip(
+                    text = "AUTO",
+                    selected = frameGenMode == "OFF",
+                    onClick = {
                         vm.prefs.frameGenMode = "OFF"
                         vm.prefs.frameBoostMode = "OFF"
                         vm.applyFrameBoost(FrameBoostController.Mode.OFF)
-                    })
-                    SegmentChip(text = "2×", selected = frameGenMode == "X2", onClick = { 
-                        vm.prefs.frameGenMode = "X2"
-                        vm.prefs.frameBoostMode = "X2"
-                        vm.applyFrameBoost(FrameBoostController.Mode.X2)
-                    })
-                    SegmentChip(text = "3×", selected = frameGenMode == "X3", onClick = { 
-                        vm.prefs.frameGenMode = "X3"
-                        vm.prefs.frameBoostMode = "X3"
-                        vm.applyFrameBoost(FrameBoostController.Mode.X3)
-                    })
-                    SegmentChip(text = "CUSTOM", selected = frameGenMode == "CUSTOM", onClick = { 
-                        vm.prefs.frameGenMode = "CUSTOM"
-                        vm.prefs.frameBoostMode = "CUSTOM"
-                        vm.applyFrameBoost(FrameBoostController.Mode.CUSTOM)
-                    })
-                }
-            }
-        }
-
-        // Competitive Low Latency
-        GameZCard {
-            ToggleRow(
-                title = "Competitive Low Latency",
-                subtitle = "Saved preference only. SurfaceFlinger queue tuning is not connected in this build.",
-                checked = competitiveLowLatency,
-                onCheckedChange = { vm.prefs.competitiveLowLatency = it }
-            )
-        }
-
-        // Flow Scale
-        GameZCard {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionLabel("FLOW SCALE")
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("AUTO", "10%", "20%", "35%", "50%", "75%", "100%").forEach { preset ->
-                            val presetValue = when (preset) {
-                                "AUTO" -> -1
-                                else -> preset.removeSuffix("%").toInt()
-                            }
-                            val isSelected = (preset == "AUTO" && flowScale == -1) || presetValue == flowScale
-                            SegmentChip(
-                                text = preset,
-                                selected = isSelected,
-                                onClick = { vm.prefs.flowScale = presetValue }
-                            )
-                        }
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                SliderRow(
-                    label = "Fine-tune",
-                    subtitle = "Saved as a preference only; no render pipeline consumes this value yet.",
-                    value = if (flowScale == -1) 100f else flowScale.toFloat(),
-                    onValueChange = { vm.prefs.flowScale = it.toInt() },
-                    min = 10f,
-                    max = 100f,
-                    step = 5f
                 )
-            }
-        }
-
-        // Visual Enhancement
-        GameZCard {
-            Column {
-                SectionLabel("VISUAL ENHANCEMENT")
-                Spacer(Modifier.height(8.dp))
-                SliderRow(
-                    label = "Spatial Sharpness",
-                    subtitle = "Saved as a preference only; live image processing is not connected.",
-                    value = spatialSharpness.toFloat(),
-                    onValueChange = { vm.prefs.spatialSharpness = it.toInt() },
-                    min = 0f,
-                    max = 100f,
-                    step = 5f
-                )
-                Spacer(Modifier.height(8.dp))
-                ToggleRow(
-                    title = "HDR Vibrance",
-                    subtitle = "Saved as a preference only; live image processing is not connected.",
-                    checked = hdrVibranceEnabled,
-                    onCheckedChange = { vm.prefs.hdrVibranceEnabled = it }
-                )
-                if (hdrVibranceEnabled) {
-                    Spacer(Modifier.height(4.dp))
-                    SliderRow(
-                        label = "Vibrance Strength",
-                        subtitle = "",
-                        value = hdrVibrance.toFloat(),
-                        onValueChange = { vm.prefs.hdrVibrance = it.toInt() },
-                        min = 0f,
-                        max = 100f,
-                        step = 5f
+                supportedModes.map { it.refreshRate.toInt() }.distinct().sorted().forEach { hz ->
+                    SegmentChip(
+                        text = "$hz Hz",
+                        selected = frameGenMode == "CUSTOM" && vm.prefs.frameBoostCustomHz == hz,
+                        onClick = {
+                            vm.prefs.frameGenMode = "CUSTOM"
+                            vm.prefs.frameBoostMode = "CUSTOM"
+                            vm.applyCustomHz(hz)
+                            vm.applyFrameBoost(FrameBoostController.Mode.CUSTOM)
+                        }
                     )
                 }
             }
-        }
-
-        // Visual Filter
-        GameZCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SectionLabel("VISUAL FILTER · NOT APPLIED")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("OFF", "NIGHT", "EDGE", "OLED").forEach { filter ->
-                        SegmentChip(
-                            text = filter,
-                            selected = visualFilter == filter,
-                            onClick = { vm.prefs.visualFilter = filter }
-                        )
-                    }
-                }
-            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Measured now: ${snapshot?.refreshRateHz?.let { "${it.toInt()} Hz" } ?: "unavailable"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Gray
+            )
         }
 
         // Engine Status message
