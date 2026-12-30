@@ -233,7 +233,7 @@ fun EngineScreen(
                 Spacer(Modifier.height(8.dp))
                 Text(text = captureStatus, style = MaterialTheme.typography.bodySmall, color = if (captureRunning) Accent else Gray)
                 Text(
-                    text = "Captured ${vm.prefs.captureFrames} · interpolated ${vm.prefs.interpolationFrames} · dropped ${vm.prefs.captureDropped} · last processing ${vm.prefs.captureLatencyMs} ms",
+                    text = "Processed source frames ${vm.prefs.captureFrames} · synthesized reference bitmaps ${vm.prefs.interpolationFrames} · last processing ${vm.prefs.captureLatencyMs} ms",
                     style = MaterialTheme.typography.labelSmall,
                     color = Gray
                 )
