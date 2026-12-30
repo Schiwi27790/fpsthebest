@@ -227,7 +227,7 @@ fun EngineScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "The Bloodframe Android Vulkan library is now part of the native build. The app does not yet initialize bb_lsfg_init_v2, allocate/import AHardwareBuffers, submit frames, or present generated Vulkan outputs. The existing capture preview remains a separate overlay prototype and must not be treated as Vulkan frame generation.",
+                    text = "The app can now download and verify the external MAKO-FG model and initialize Bloodframe's experimental Vulkan backend. It still does not allocate/import AHardwareBuffers, submit consecutive frames, receive generated outputs, or present those outputs. The existing capture preview remains a separate overlay prototype and must not be treated as Vulkan frame generation.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
