@@ -94,12 +94,16 @@ class CaptureProcessingService : Service() {
             display.getRealMetrics(metrics)
             worker = HandlerThread("FpsFrameCapture").also { it.start() }
             handler = Handler(worker!!.looper)
-            reader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 3)
+            // Bound CPU-side RGBA allocations on high-resolution devices.
+            val scale = minOf(1f, 960f / metrics.widthPixels, 960f / metrics.heightPixels)
+            val captureWidth = (metrics.widthPixels * scale).toInt().coerceAtLeast(1)
+            val captureHeight = (metrics.heightPixels * scale).toInt().coerceAtLeast(1)
+            reader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3)
             reader!!.setOnImageAvailableListener({ processLatest(it) }, handler)
             virtualDisplay = mp.createVirtualDisplay(
                 "FPSTheBestCapture",
-                metrics.widthPixels,
-                metrics.heightPixels,
+                captureWidth,
+                captureHeight,
                 metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader!!.surface,
