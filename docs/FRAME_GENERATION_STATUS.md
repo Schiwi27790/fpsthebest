@@ -1,3 +1,20 @@
+# Current source audit — 2026-12-30
+
+> This section supersedes any older statement below that conflicts with the current source code.
+
+- The merged `main` branch includes the CPU interpolation reference, MediaProjection capture service, Qualcomm AFME GLES prototype, Bloodframe Vulkan/MAKO-FG JNI integration, MAKO model installer, AHardwareBuffer frame-processing prototype, HUD/game/device tools and Shizuku display controls.
+- The current capture service creates a VirtualDisplay with `VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR` from display metrics. It does not currently implement a verified CODM app-window capture target chooser.
+- The current Accessibility output overlay is full-screen and sets `WindowManager.LayoutParams.alpha = 0.50f` so a captured copy is composited over the live game. This is the source-confirmed reason the user sees two CODM images/loading screens. It is now a defect, not desired behavior.
+- The Bloodframe/MAKO output is copied to a bitmap and submitted to that separate overlay. It is not presented into CODM's own swapchain or SurfaceFlinger layer.
+- The user has reported that the app still shows two CODM views. The duplicate-screen issue is unresolved. No physical-device verification establishes correct interpolation or in-game FPS doubling.
+
+Read the complete contributor docs before editing:
+- [AI handoff index](../AI_HANDOFF/README.md)
+- [Implemented features](../AI_HANDOFF/IMPLEMENTED_FEATURES.md)
+- [Master backlog](../AI_HANDOFF/MASTER_BACKLOG.md)
+- [Repository map](../AI_HANDOFF/REPO_MAP.md)
+- [Acceptance tests](../AI_HANDOFF/ACCEPTANCE_TESTS.md)
+
 # Frame generation architecture and implementation status
 
 ## Executive finding
