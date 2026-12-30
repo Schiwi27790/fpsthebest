@@ -73,16 +73,8 @@ object FrameBoostController {
     /**
      * Get the intervention config for a mode, with optional overrides from user prefs
      */
-    fun getInterventionConfig(mode: Mode, prefs: AppPrefs): InterventionConfig {
-        val base = INTERVENTION_CONFIGS[mode] ?: InterventionConfig(-1f, null)
-        return when (mode) {
-            Mode.CUSTOM -> InterventionConfig(
-                downscaleRatio = (prefs.flowScale / 100f).coerceIn(0.1f, 1.0f),
-                fpsOverride = if (prefs.frameBoostCustomHz > 0) prefs.frameBoostCustomHz else null
-            )
-            else -> base
-        }
-    }
+    fun getInterventionConfig(mode: Mode, prefs: AppPrefs): InterventionConfig =
+        INTERVENTION_CONFIGS[mode] ?: InterventionConfig(-1f, null)
 
     suspend fun apply(
         context: Context,
