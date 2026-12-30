@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fpsthebest.app.capture.AdrenoFrameMotion
 import com.fpsthebest.app.capture.MakoModelInstaller
 import com.fpsthebest.app.data.AppPrefs
 import com.fpsthebest.app.data.Booster
@@ -176,13 +177,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_makoModelStatus.value.startsWith("DOWNLOADING")) return
         _makoModelStatus.value = "DOWNLOADING · verifying pinned MAKO-FG V1.24 files"
         viewModelScope.launch {
-            runCatching { MakoModelInstaller.install(getApplication()) }
-                .onSuccess { directory ->
-                    _makoModelStatus.value = "VERIFIED · model ready at ${directory.absolutePath} · non-commercial use only"
+            runCatching {
+                val directory = MakoModelInstaller.install(getApplication())
+                val runtimeResult = withContext(Dispatchers.IO) {
+                    AdrenoFrameMotion.initializeBloodframe(directory.absolutePath)
                 }
-                .onFailure { error ->
-                    _makoModelStatus.value = "MODEL ERROR · ${error.message ?: "download or verification failed"}"
+                if (!runtimeResult.startsWith("READY|")) {
+                    throw IllegalStateException(runtimeResult.removePrefix("ERROR|"))
                 }
+                runtimeResult
+            }.onSuccess { diagnostics ->
+                _makoModelStatus.value =
+                    "VULKAN BACKEND INITIALIZED · $diagnostics · no frame buffers connected yet"
+            }.onFailure { error ->
+                _makoModelStatus.value =
+                    "VULKAN INIT ERROR · ${error.message ?: "model verification or runtime initialization failed"}"
+            }
         }
     }
 
