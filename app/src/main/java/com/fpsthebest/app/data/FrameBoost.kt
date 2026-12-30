@@ -16,13 +16,13 @@ import rikka.shizuku.SystemServiceHelper
  * Frame Boost applies real, verifiable device-side changes through Shizuku
  * (ADB-level privileges).
  *
- * IMPORTANT: This does NOT synthesize/interpolate frames (no DLSS 3 / FSR 3 / Optical Synthesis).
- * True frame generation requires game engine integration or root access.
+ * This controller does NOT synthesize or present intermediate frames.
+ * It requests Android display refresh-rate settings and per-game Game Mode hints only.
  *
  * What this DOES (real, honest FPS improvements on non-rooted Android):
  * 1. Refresh rate locking (min/peak Hz) - forces display to target Hz
  * 2. Game Mode API (Performance/Battery/Custom) - Android 11+ per-game GPU/CPU hints
- * 3. Game Manager Interventions (Android 13+) - render resolution downscaling + FPS cap
+ * 3. No frame interpolation, game-surface replacement, or generated-frame presentation is performed.
  * 4. Sustained Performance Mode - prevents thermal throttling
  * 5. Fixed Performance Mode - locks GPU/CPU frequencies (limited device support)
  *
@@ -32,10 +32,10 @@ import rikka.shizuku.SystemServiceHelper
 object FrameBoostController {
 
     enum class Mode(val label: String, val description: String) {
-        OFF("Off", "Restore default refresh rate, game mode, and interventions"),
-        X2("2×", "120 Hz target + Performance game mode + 50% render downscale"),
-        X3("3×", "Panel max Hz + Performance + Sustained perf + 50% downscale + 180 FPS cap"),
-        CUSTOM("Custom", "Your Hz + Performance mode + custom downscale/FPS")
+        OFF("Off", "Restore the display refresh-rate override"),
+        X2("2×", "Request up to 120 Hz; does not synthesize frames"),
+        X3("3×", "Request panel-supported high refresh rate; does not synthesize frames"),
+        CUSTOM("Custom", "Request a selected refresh rate; does not synthesize frames")
     }
 
     // Game Manager Intervention settings per mode
@@ -46,9 +46,9 @@ object FrameBoostController {
 
     // Predefined intervention configs matching GameZ-style presets
     private val INTERVENTION_CONFIGS = mapOf(
-        Mode.X2 to InterventionConfig(0.5f, 120),   // 2x: 50% downscale, 120 FPS cap
-        Mode.X3 to InterventionConfig(0.5f, 180),   // 3x: 50% downscale, 180 FPS cap (panel max)
-        Mode.CUSTOM to InterventionConfig(0.75f, null), // Custom: 75% downscale, no FPS cap by default
+        Mode.X2 to InterventionConfig(-1f, null),
+        Mode.X3 to InterventionConfig(-1f, null),
+        Mode.CUSTOM to InterventionConfig(-1f, null),
         Mode.OFF to InterventionConfig(-1f, null)   // Disabled
     )
 
@@ -73,16 +73,8 @@ object FrameBoostController {
     /**
      * Get the intervention config for a mode, with optional overrides from user prefs
      */
-    fun getInterventionConfig(mode: Mode, prefs: AppPrefs): InterventionConfig {
-        val base = INTERVENTION_CONFIGS[mode] ?: InterventionConfig(-1f, null)
-        return when (mode) {
-            Mode.CUSTOM -> InterventionConfig(
-                downscaleRatio = (prefs.flowScale / 100f).coerceIn(0.1f, 1.0f),
-                fpsOverride = if (prefs.frameBoostCustomHz > 0) prefs.frameBoostCustomHz else null
-            )
-            else -> base
-        }
-    }
+    fun getInterventionConfig(mode: Mode, prefs: AppPrefs): InterventionConfig =
+        INTERVENTION_CONFIGS[mode] ?: InterventionConfig(-1f, null)
 
     suspend fun apply(
         context: Context,
@@ -130,7 +122,6 @@ object FrameBoostController {
         val targetRounded = (targetHz * 100).toInt() / 100f
 
         // Get intervention config (downscale + FPS cap)
-        val intervention = getInterventionConfig(mode, prefs)
         val competitiveLowLatency = prefs.competitiveLowLatency
         val hdrVibranceEnabled = prefs.hdrVibranceEnabled
 
@@ -151,28 +142,6 @@ object FrameBoostController {
                 add("cmd game mode performance $gamePackage")
             }
 
-            // 4. Game Manager Interventions (Android 13+ / API 33+)
-            // These are the REAL FPS boosters: render downscale + FPS cap
-            if (!gamePackage.isNullOrBlank() && Build.VERSION.SDK_INT >= 33) {
-                val downscale = intervention.downscaleRatio
-                val fpsCap = intervention.fpsOverride
-
-                // Set custom mode with interventions
-                val downscaleStr = if (downscale > 0) downscale.toString() else "disable"
-                val fpsStr = fpsCap?.toString() ?: "disable"
-
-                add("cmd game set $gamePackage --mode custom --downscale $downscaleStr --fps $fpsStr")
-            }
-
-            // 5. Competitive Low Latency: reduces SurfaceFlinger queue depth
-            if (competitiveLowLatency && !gamePackage.isNullOrBlank() && Build.VERSION.SDK_INT >= 31) {
-                // Note: This is a SurfaceFlinger setting, requires root for direct access
-                // Via Shizuku we can try: settings put secure surface_flinger_max_frame_buffer_size 2
-                add("settings put secure surface_flinger_max_frame_buffer_size 2")
-            }
-
-            // 6. HDR Vivrance (display color saturation) - device specific
-            // This is typically a vendor-specific setting, not universally available
         }
 
         val res = runCommands(cmds, requireShizuku = true)
@@ -181,15 +150,7 @@ object FrameBoostController {
             parts.add("${mode.label} boost applied")
             parts.add("${targetRounded.toInt()} Hz")
             
-            val interventionDesc = when (mode) {
-                Mode.X2 -> " · 50% render downscale + 120 FPS cap"
-                Mode.X3 -> " · 50% render downscale + 180 FPS cap"
-                Mode.CUSTOM -> {
-                    val ds = intervention.downscaleRatio
-                    if (ds > 0 && ds < 1) " · ${(ds * 100).toInt()}% render downscale" else ""
-                }
-                else -> ""
-            }
+            val interventionDesc = " · display/Game Mode request only; no frame synthesis"
             parts.add(interventionDesc)
             
             if (targetHz >= panelMaxHz - 0.5f) parts.add("(panel max)")

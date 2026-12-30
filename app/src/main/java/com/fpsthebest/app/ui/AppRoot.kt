@@ -13,15 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -30,14 +30,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.fpsthebest.app.ui.screens.BoosterScreen
 import com.fpsthebest.app.ui.screens.EngineScreen
 import com.fpsthebest.app.ui.screens.GamesScreen
@@ -46,8 +47,8 @@ import com.fpsthebest.app.ui.screens.SettingsScreen
 import com.fpsthebest.app.ui.theme.Accent
 import com.fpsthebest.app.ui.theme.Bg
 import com.fpsthebest.app.ui.theme.Gray
+import com.fpsthebest.app.ui.theme.SurfaceBorder
 import com.fpsthebest.app.ui.theme.SurfaceDark
-import com.fpsthebest.app.ui.theme.SurfaceHigh
 import com.fpsthebest.app.ui.theme.White
 
 private data class TabItem(val label: String, val icon: ImageVector, val contentDescription: String)
@@ -64,76 +65,73 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val revision by vm.revision.collectAsStateWithLifecycle()
     val permissions by vm.permissions.collectAsStateWithLifecycle()
-    val frameBoostStatus by vm.frameBoostStatus.collectAsStateWithLifecycle()
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                vm.refreshStatic()
-            }
+            if (event == Lifecycle.Event.ON_RESUME) vm.refreshStatic()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
+    Column(modifier = Modifier.fillMaxSize().background(Bg)) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (selectedTab) {
-                0 -> EngineScreen(vm = vm, revision = revision)
+                0 -> EngineScreen(
+                    vm = vm,
+                    revision = revision,
+                    onSettingsClick = { selectedTab = 4 },
+                    onHelpClick = { vm.openHelp() }
+                )
                 1 -> BoosterScreen(vm = vm, revision = revision)
                 2 -> MetricsScreen(vm = vm, revision = revision)
                 3 -> GamesScreen(vm = vm, revision = revision)
-                else -> SettingsScreen(vm = vm, revision = revision, permissions = permissions)
+                else -> SettingsScreen(
+                    vm = vm,
+                    revision = revision,
+                    permissions = permissions,
+                    onBackClick = { selectedTab = 0 }
+                )
             }
         }
 
-        // Floating bottom dock
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            contentAlignment = Alignment.BottomCenter
+                .padding(horizontal = 18.dp, vertical = 10.dp)
+                .height(68.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(SurfaceDark)
+                .border(1.dp, SurfaceBorder, RoundedCornerShape(28.dp))
+                .padding(horizontal = 5.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(SurfaceDark.copy(alpha = 0.95f))
-                    .border(1.dp, com.fpsthebest.app.ui.theme.SurfaceBorder, RoundedCornerShape(32.dp))
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+            Tabs.forEachIndexed { index, tab ->
+                val selected = selectedTab == index
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (selected) Accent else Color.Transparent)
+                        .clickable { selectedTab = index }
+                        .padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Tabs.forEachIndexed { index, tab ->
-                        val isSelected = selectedTab == index
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(if (isSelected) Accent else Color.Transparent)
-                                .padding(horizontal = 4.dp)
-                                .clickable { selectedTab = index },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.contentDescription,
-                                tint = if (isSelected) Bg else Gray,
-                                modifier = Modifier.padding(horizontal = 8.dp)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.contentDescription,
+                        tint = if (selected) Bg else Gray,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) Bg else Gray
+                    )
                 }
             }
         }
