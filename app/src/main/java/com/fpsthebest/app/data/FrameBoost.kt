@@ -122,7 +122,6 @@ object FrameBoostController {
         val targetRounded = (targetHz * 100).toInt() / 100f
 
         // Get intervention config (downscale + FPS cap)
-        val intervention = getInterventionConfig(mode, prefs)
         val competitiveLowLatency = prefs.competitiveLowLatency
         val hdrVibranceEnabled = prefs.hdrVibranceEnabled
 
@@ -143,28 +142,6 @@ object FrameBoostController {
                 add("cmd game mode performance $gamePackage")
             }
 
-            // 4. Game Manager Interventions (Android 13+ / API 33+)
-            // These are the REAL FPS boosters: render downscale + FPS cap
-            if (!gamePackage.isNullOrBlank() && Build.VERSION.SDK_INT >= 33) {
-                val downscale = intervention.downscaleRatio
-                val fpsCap = intervention.fpsOverride
-
-                // Set custom mode with interventions
-                val downscaleStr = if (downscale > 0) downscale.toString() else "disable"
-                val fpsStr = fpsCap?.toString() ?: "disable"
-
-                add("cmd game set $gamePackage --mode custom --downscale $downscaleStr --fps $fpsStr")
-            }
-
-            // 5. Competitive Low Latency: reduces SurfaceFlinger queue depth
-            if (competitiveLowLatency && !gamePackage.isNullOrBlank() && Build.VERSION.SDK_INT >= 31) {
-                // Note: This is a SurfaceFlinger setting, requires root for direct access
-                // Via Shizuku we can try: settings put secure surface_flinger_max_frame_buffer_size 2
-                add("settings put secure surface_flinger_max_frame_buffer_size 2")
-            }
-
-            // 6. HDR Vivrance (display color saturation) - device specific
-            // This is typically a vendor-specific setting, not universally available
         }
 
         val res = runCommands(cmds, requireShizuku = true)
@@ -173,15 +150,7 @@ object FrameBoostController {
             parts.add("${mode.label} boost applied")
             parts.add("${targetRounded.toInt()} Hz")
             
-            val interventionDesc = when (mode) {
-                Mode.X2 -> " · display/Game Mode request only; no frame synthesis"
-                Mode.X3 -> " · display/Game Mode request only; no frame synthesis"
-                Mode.CUSTOM -> {
-                    val ds = intervention.downscaleRatio
-                    " · display/Game Mode request only; no frame synthesis"
-                }
-                else -> ""
-            }
+            val interventionDesc = " · display/Game Mode request only; no frame synthesis"
             parts.add(interventionDesc)
             
             if (targetHz >= panelMaxHz - 0.5f) parts.add("(panel max)")
