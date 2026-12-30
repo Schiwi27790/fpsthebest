@@ -41,6 +41,7 @@ fun MetricsScreen(
     val deviceInfo by vm.deviceInfo.collectAsState()
     val pingResults by vm.pingResults.collectAsState()
     val pingingHosts by vm.pingingHosts.collectAsState()
+    val frameBoostStatus by vm.frameBoostStatus.collectAsState()
 
     val pingResultsValue = pingResults
     val pingingHostsValue = pingingHosts
@@ -86,7 +87,7 @@ fun MetricsScreen(
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = String.format(Locale.US, "%.0f", snapshotValue?.refreshRateHz ?: 0f),
+                    text = snapshotValue?.let { String.format(Locale.US, "%.0f", it.refreshRateHz) } ?: "—",
                     style = MaterialTheme.typography.displaySmall,
                     color = White
                 )
@@ -143,7 +144,7 @@ fun MetricsScreen(
                 StatTile(
                     label = "Network",
                     value = snapshotValue?.networkLabel ?: "--",
-                    caption = "Tap to ping test",
+                    caption = "TCP connection test",
                     modifier = Modifier.weight(1f, fill = true)
                 )
             }
@@ -159,43 +160,19 @@ fun MetricsScreen(
             }
         }
 
-        // Frame Boost Status
         GameZCard {
-            SectionLabel("FRAME BOOST STATUS")
+            SectionLabel("LAST DEVICE CONTROL RESULT")
             Spacer(Modifier.height(8.dp))
-            InfoRow(
-                label = "Mode",
-                value = vm.prefs.frameBoostMode,
-                valueColor = Accent
+            Text(
+                frameBoostStatus.ifBlank { "No display-control command has been run in this session." },
+                style = MaterialTheme.typography.bodySmall,
+                color = Gray
             )
-            InfoRow(
-                label = "Target Hz",
-                value = when (vm.prefs.frameBoostMode) {
-                    "X2" -> "120 Hz"
-                    "X3" -> "180 Hz (panel max)"
-                    "CUSTOM" -> "${vm.prefs.frameBoostCustomHz} Hz"
-                    else -> "Default"
-                }
-            )
-            InfoRow(
-                label = "Competitive Low Latency",
-                value = if (vm.prefs.competitiveLowLatency) "ON" else "OFF"
-            )
-            InfoRow(
-                label = "Flow Scale",
-                value = "${vm.prefs.flowScale}%"
-            )
-            InfoRow(
-                label = "Spatial Sharpness",
-                value = "${vm.prefs.spatialSharpness}%"
-            )
-            InfoRow(
-                label = "HDR Vibrance",
-                value = if (vm.prefs.hdrVibranceEnabled) "${vm.prefs.hdrVibrance}%" else "OFF"
-            )
-            InfoRow(
-                label = "Visual Filter",
-                value = vm.prefs.visualFilter
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "The refresh-rate reading above is measured from the active display mode. It is not the game's rendered FPS.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Gray
             )
         }
 
@@ -215,7 +192,7 @@ fun MetricsScreen(
 
         // Ping Results
         GameZCard {
-            SectionLabel("NETWORK LATENCY")
+            SectionLabel("TCP CONNECTION LATENCY")
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -244,7 +221,7 @@ fun MetricsScreen(
             }
             Spacer(Modifier.height(12.dp))
             com.fpsthebest.app.ui.components.GameZButton(
-                text = "PING TEST",
+                text = "TEST CONNECTIONS",
                 onClick = { vm.ping(listOf("1.1.1.1", "8.8.8.8", "google.com")) },
                 enabled = pingingHostsValue.isEmpty(),
                 accent = Accent
