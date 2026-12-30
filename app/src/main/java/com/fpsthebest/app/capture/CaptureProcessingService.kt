@@ -157,11 +157,11 @@ class CaptureProcessingService : Service() {
             prefs.interpolationFrames = generated.toInt()
             prefs.captureDropped = dropped.toInt()
             prefs.captureLatencyMs = lastLatencyMs.toInt()
-            prefs.captureStatus = "CAPTURING · \${generated} reference frames processed · not inserted"
+            prefs.captureStatus = "CAPTURING · ${generated} reference frames processed · not inserted"
             val now = System.currentTimeMillis()
             if (now - lastNotifyAt > 1000) {
                 lastNotifyAt = now
-                updateNotification("Captured \${captured} · processed \${generated} · \${lastLatencyMs.toInt()} ms/frame")
+                updateNotification("Captured ${captured} · processed ${generated} · ${lastLatencyMs.toInt()} ms/frame")
             }
         } catch (e: Throwable) {
             fail(e.message ?: "Frame processing failed")
@@ -199,7 +199,7 @@ class CaptureProcessingService : Service() {
         worker = null
         handler = null
         if (prefs.captureStatus.startsWith("CAPTURING")) {
-            prefs.captureStatus = "STOPPED · \${generated} reference frames processed"
+            prefs.captureStatus = "STOPPED · ${generated} reference frames processed"
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
