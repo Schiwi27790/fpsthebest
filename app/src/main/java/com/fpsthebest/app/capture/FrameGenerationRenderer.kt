@@ -55,6 +55,12 @@ class FrameGenerationRenderer(
     fun isSupported(): Boolean = supportState == SUPPORT_SUPPORTED
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        latestIndex = -1
+        previousIndex = -1
+        width = 0
+        height = 0
+        extrapolationPending = false
+        program = 0
         GLES30.glClearColor(0f, 0f, 0f, 1f)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         val extensionCount = IntArray(1)
@@ -78,12 +84,21 @@ class FrameGenerationRenderer(
             return
         }
 
-        program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
-        samplerLocation = GLES30.glGetUniformLocation(program, "uTexture")
-        val vao = IntArray(1)
-        GLES30.glGenVertexArrays(1, vao, 0)
-        vertexArray = vao[0]
-        GLES30.glGenTextures(3, textures, 0)
+        try {
+            program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+            samplerLocation = GLES30.glGetUniformLocation(program, "uTexture")
+            val vao = IntArray(1)
+            GLES30.glGenVertexArrays(1, vao, 0)
+            vertexArray = vao[0]
+            GLES30.glGenTextures(3, textures, 0)
+        } catch (error: Throwable) {
+            supportState = SUPPORT_UNSUPPORTED
+            onStatus(
+                "AFME INIT ERROR · ${error.message ?: "OpenGL setup failed"}",
+                sourceFrames, generatedFrames, lastGpuTimeMs, 0
+            )
+            return
+        }
         for (texture in textures) {
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
