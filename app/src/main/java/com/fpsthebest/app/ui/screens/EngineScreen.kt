@@ -161,7 +161,7 @@ fun EngineScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "QUALCOMM AFME",
+                            text = "VULKAN ENGINE BUILD",
                             style = MaterialTheme.typography.labelMedium,
                             color = Accent,
                             fontWeight = FontWeight.Bold,
@@ -169,7 +169,7 @@ fun EngineScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (captureRunning) "GPU FRAME OUTPUT · ACTIVE" else "GPU FRAME OUTPUT · READY",
+                            text = if (captureRunning) "CAPTURE SESSION · ACTIVE" else "FRAME OUTPUT · NOT VERIFIED",
                             style = MaterialTheme.typography.labelMedium,
                             color = Gray,
                             fontWeight = FontWeight.Bold
@@ -208,7 +208,7 @@ fun EngineScreen(
             ) {
                 Column {
                     Text(text = "• ${deviceInfo?.soc ?: "SoC unavailable"}", style = MaterialTheme.typography.bodyMedium, color = White)
-                    Text(text = "Qualcomm GL AFME runtime capability check", style = MaterialTheme.typography.bodySmall, color = Gray)
+                    Text(text = "Bloodframe Vulkan library build · runtime not yet activated", style = MaterialTheme.typography.bodySmall, color = Gray)
                 }
                 SegmentChip(text = "Probe details ›", selected = false, onClick = onHelpClick)
             }
@@ -217,20 +217,20 @@ fun EngineScreen(
         GameZCard {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "GPU frame-generation output",
+                    text = "Frame-generation integration status",
                     style = MaterialTheme.typography.titleSmall,
                     color = White,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Captures the selected game window with Android MediaProjection, then attempts Qualcomm GL_QCOM_frame_extrapolation on the Adreno GPU. The output is stretched across the full display at 50% window opacity, so the live CODM layer remains visible beneath the delayed captured/extrapolated image. Select COD Mobile only in the capture prompt, not the entire display.",
+                    text = "The Bloodframe Android Vulkan library is now part of the native build. The app does not yet initialize bb_lsfg_init_v2, allocate/import AHardwareBuffers, submit frames, or present generated Vulkan outputs. The existing capture preview remains a separate overlay prototype and must not be treated as Vulkan frame generation.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(text = captureStatus, style = MaterialTheme.typography.bodySmall, color = if (captureRunning) Accent else Gray)
                 Text(
-                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. This is a full-screen translucent mirror overlay, not replacement of CODM's internal graphics surface or verified 2× in-game FPS. It adds capture latency and may be detected by game anti-cheat.",
+                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. The current overlay does not insert frames into CODM's internal graphics surface and does not provide verified 2× in-game FPS. Vulkan output must remain disabled until the complete capture-to-presentation path is implemented and tested on the target device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
