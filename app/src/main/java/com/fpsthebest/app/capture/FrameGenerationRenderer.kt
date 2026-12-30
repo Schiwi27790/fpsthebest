@@ -98,7 +98,7 @@ class FrameGenerationRenderer(
             }
         } catch (error: Throwable) {
             supportState = SUPPORT_UNSUPPORTED
-            reportFailure("AFME INIT ERROR · \${error.message ?: "OpenGL setup failed"}")
+            reportFailure("AFME INIT ERROR · ${error.message ?: "OpenGL setup failed"}")
             return
         }
         onStatus(
@@ -159,7 +159,7 @@ class FrameGenerationRenderer(
                 lastStatsAt = now
             }
         } catch (error: Throwable) {
-            reportFailure("AFME RENDER ERROR · \${error.message ?: error.javaClass.simpleName}")
+            reportFailure("AFME RENDER ERROR · ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
