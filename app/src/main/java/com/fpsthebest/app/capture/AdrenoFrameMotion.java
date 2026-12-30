@@ -17,5 +17,7 @@ public final class AdrenoFrameMotion {
     public static native String initializeBloodframe(String verifiedModelDirectory);
 
     public static native void shutdownBloodframe();
+
+    public static native void resetBloodframeFrameContext();
     public static native boolean extrapolate(int source0, int source1, int output, float scaleFactor);
 }
