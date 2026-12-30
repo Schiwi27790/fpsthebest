@@ -27,7 +27,7 @@ import androidx.core.app.NotificationCompat
 import com.fpsthebest.app.R
 import com.fpsthebest.app.data.AppPrefs
 
-/** Consent-based MediaProjection capture feeding the Qualcomm AFME overlay renderer. */
+/** Consent-based MediaProjection capture feeding either the experimental Bloodframe MAKO path or the Qualcomm AFME overlay prototype. */
 class CaptureProcessingService : Service() {
     private lateinit var prefs: AppPrefs
     private var projection: MediaProjection? = null
