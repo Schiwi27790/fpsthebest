@@ -12,8 +12,11 @@ import android.view.accessibility.AccessibilityEvent
 import com.fpsthebest.app.data.AppPrefs
 
 /**
- * Trusted, non-touchable frame-output layer.
- * The alpha-capable surface stays transparent until a valid frame is drawn.
+ * Trusted, non-touchable picture-in-picture output.
+ *
+ * Keeping this as a small floating preview leaves the original game visible
+ * underneath it, so users can compare the live game with the captured AFME
+ * output. The transparent surface must never cover the display with black.
  */
 class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     private lateinit var windowManager: WindowManager
@@ -34,6 +37,12 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     private fun attachOutput(): Boolean {
         if (outputView != null) return true
         return runCatching {
+            val metrics = resources.displayMetrics
+            val previewWidth = (metrics.widthPixels * 0.42f).toInt()
+                .coerceIn(1, metrics.widthPixels)
+            val previewHeight = (metrics.heightPixels * 0.42f).toInt()
+                .coerceIn(1, metrics.heightPixels)
+
             val glView = GLSurfaceView(this).apply {
                 setEGLContextClientVersion(3)
                 setEGLConfigChooser(8, 8, 8, 8, 0, 0)
@@ -54,16 +63,18 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
             glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
 
             val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
+                previewWidth,
+                previewHeight,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.START
+                gravity = Gravity.TOP or Gravity.END
+                val margin = (12f * metrics.density).toInt()
+                x = margin
+                y = margin
                 alpha = 1f
             }
             // Save references before addView so the failure path can always detach.
