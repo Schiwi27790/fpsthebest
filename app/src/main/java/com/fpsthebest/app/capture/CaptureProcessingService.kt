@@ -137,8 +137,10 @@ class CaptureProcessingService : Service() {
 
     private fun boundedCaptureSize(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> {
         val scale = minOf(1f, 1280f / sourceWidth, 1280f / sourceHeight)
-        return (sourceWidth * scale).toInt().coerceAtLeast(1) to
+        return Pair(
+            (sourceWidth * scale).toInt().coerceAtLeast(1),
             (sourceHeight * scale).toInt().coerceAtLeast(1)
+        )
     }
 
     private fun createReader(width: Int, height: Int): ImageReader =
