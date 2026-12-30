@@ -1,15 +1,39 @@
 package com.fpsthebest.app
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
+import com.fpsthebest.app.capture.CaptureProcessingService
 import com.fpsthebest.app.ui.AppRoot
 import com.fpsthebest.app.ui.theme.FpsTheBestTheme
 
 class MainActivity : ComponentActivity() {
+    private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val service = Intent(this, CaptureProcessingService::class.java)
+                .putExtra(CaptureProcessingService.EXTRA_RESULT_CODE, result.resultCode)
+                .putExtra(CaptureProcessingService.EXTRA_RESULT_DATA, data)
+            ContextCompat.startForegroundService(this, service)
+        }
+    }
+
+    private fun requestCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        captureLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun stopCapture() {
+        CaptureProcessingService.stop(this)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -19,7 +43,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             FpsTheBestTheme {
-                AppRoot()
+                AppRoot(onCaptureRequest = ::requestCapture, onCaptureStop = ::stopCapture)
             }
         }
     }

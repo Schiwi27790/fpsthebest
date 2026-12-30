@@ -191,6 +191,26 @@ class AppPrefs(context: Context) {
             sp.edit().putString("last_game_package", value).apply()
         }
 
+    var captureStatus: String
+        get() = sp.getString("capture_status", "IDLE · capture not started") ?: "IDLE · capture not started"
+        set(value) { sp.edit().putString("capture_status", value).apply() }
+
+    var captureFrames: Int
+        get() = sp.getInt("capture_frames", 0)
+        set(value) { sp.edit().putInt("capture_frames", value).apply() }
+
+    var interpolationFrames: Int
+        get() = sp.getInt("interpolation_frames", 0)
+        set(value) { sp.edit().putInt("interpolation_frames", value).apply() }
+
+    var captureDropped: Int
+        get() = sp.getInt("capture_dropped", 0)
+        set(value) { sp.edit().putInt("capture_dropped", value).apply() }
+
+    var captureLatencyMs: Int
+        get() = sp.getInt("capture_latency_ms", 0)
+        set(value) { sp.edit().putInt("capture_latency_ms", value).apply() }
+
     // GameZ Engine settings
     var frameGenMode: String
         get() = sp.getString("frame_gen_mode", "OFF") ?: "OFF"

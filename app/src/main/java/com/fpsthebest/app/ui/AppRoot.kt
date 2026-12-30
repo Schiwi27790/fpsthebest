@@ -61,7 +61,11 @@ private val Tabs = listOf(
 )
 
 @Composable
-fun AppRoot(vm: AppViewModel = viewModel()) {
+fun AppRoot(
+    onCaptureRequest: () -> Unit = {},
+    onCaptureStop: () -> Unit = {},
+    vm: AppViewModel = viewModel()
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val revision by vm.revision.collectAsStateWithLifecycle()
     val permissions by vm.permissions.collectAsStateWithLifecycle()
@@ -82,7 +86,9 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                     vm = vm,
                     revision = revision,
                     onSettingsClick = { selectedTab = 4 },
-                    onHelpClick = { vm.openHelp() }
+                    onHelpClick = { vm.openHelp() },
+                    onCaptureRequest = onCaptureRequest,
+                    onCaptureStop = onCaptureStop
                 )
                 1 -> BoosterScreen(vm = vm, revision = revision)
                 2 -> MetricsScreen(vm = vm, revision = revision)
