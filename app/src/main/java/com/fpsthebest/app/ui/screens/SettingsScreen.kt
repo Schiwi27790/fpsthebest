@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,6 +60,7 @@ fun SettingsScreen(
             GameZButton(
                 text = "BACK",
                 onClick = onBackClick,
+                modifier = Modifier.width(92.dp),
                 filled = false,
                 accent = Accent
             )
@@ -205,6 +207,7 @@ private fun SettingLine(
             GameZButton(
                 text = action,
                 onClick = onClick,
+                modifier = Modifier.width(128.dp),
                 filled = enabled,
                 accent = accent,
                 enabled = enabled
