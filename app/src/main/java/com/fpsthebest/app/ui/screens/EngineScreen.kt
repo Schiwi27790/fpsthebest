@@ -197,17 +197,27 @@ fun EngineScreen(
                     color = Gray
                 )
                 Spacer(Modifier.height(24.dp))
-                // Arm Engine button
+                // This applies a supported display/Game Mode request; it does not generate frames.
                 GameZButton(
-                    text = "Arm Engine",
+                    text = when {
+                        frameBoostBusy -> "Applying…"
+                        !shizukuGranted -> "Connect Shizuku"
+                        frameGenMode == "OFF" -> "Enable 2× refresh"
+                        else -> "Apply ${frameGenMode} refresh mode"
+                    },
                     onClick = {
-                        val mode = FrameBoostController.Mode.values()
-                            .firstOrNull { it.name == vm.prefs.frameBoostMode } ?: FrameBoostController.Mode.OFF
-                        if (mode != FrameBoostController.Mode.OFF) {
+                        if (!shizukuGranted) {
+                            vm.requestShizukuPermission()
+                        } else {
+                            val selected = if (frameGenMode == "OFF") "X2" else frameGenMode
+                            vm.prefs.frameGenMode = selected
+                            vm.prefs.frameBoostMode = selected
+                            val mode = FrameBoostController.Mode.values()
+                                .firstOrNull { it.name == selected } ?: FrameBoostController.Mode.X2
                             vm.applyFrameBoost(mode)
                         }
                     },
-                    enabled = !frameBoostBusy && shizukuGranted,
+                    enabled = !frameBoostBusy,
                     accent = Accent
                 )
             }
