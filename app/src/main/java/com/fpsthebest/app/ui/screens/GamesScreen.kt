@@ -35,6 +35,7 @@ import com.fpsthebest.app.ui.components.GameZButton
 import com.fpsthebest.app.ui.components.GameZCard
 import com.fpsthebest.app.ui.components.SectionLabel
 import com.fpsthebest.app.ui.components.SegmentChip
+import com.fpsthebest.app.ui.components.ToggleRow
 import com.fpsthebest.app.ui.theme.Accent
 import com.fpsthebest.app.ui.theme.Bg
 import com.fpsthebest.app.ui.theme.Gray
@@ -49,6 +50,8 @@ fun GamesScreen(
     val games by vm.games.collectAsState()
     val gamesLoaded by vm.gamesLoaded.collectAsState()
     val selectedGame by vm.selectedGame.collectAsState()
+    val autoMode = vm.prefs.autoMode
+    val frameBoostStatus by vm.frameBoostStatus.collectAsState()
 
     val gamesValue = games
     val gamesLoadedValue = gamesLoaded
@@ -69,6 +72,19 @@ fun GamesScreen(
             fontWeight = FontWeight.Black,
             modifier = Modifier.fillMaxWidth()
         )
+
+        GameZCard {
+            ToggleRow(
+                title = "Automatic game detection",
+                subtitle = "Show the HUD only while an enabled game is in the foreground. Usage access is required.",
+                checked = autoMode,
+                onCheckedChange = { vm.setAutoMode(it) }
+            )
+            if (frameBoostStatus.contains("Usage access")) {
+                Spacer(Modifier.height(6.dp))
+                Text(frameBoostStatus, style = MaterialTheme.typography.bodySmall, color = Gray)
+            }
+        }
 
         if (!gamesLoadedValue) {
             GameZCard {
@@ -137,7 +153,11 @@ fun GamesScreen(
                                 SegmentChip(
                                     text = profile.label,
                                     selected = false,
-                                    onClick = { vm.setProfile(game.packageName, profile) }
+                                    onClick = {
+                                        val profiles = GameProfile.values()
+                                        val next = profiles[(profiles.indexOf(profile) + 1) % profiles.size]
+                                        vm.setProfile(game.packageName, next)
+                                    }
                                 )
                                 // Simple toggle using a clickable row
                                 Row(
