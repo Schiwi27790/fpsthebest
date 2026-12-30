@@ -1,11 +1,10 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(afme LANGUAGES CXX)
 
-# Bloodframe is pinned as a git submodule. It builds the MIT-licensed native
-# Vulkan frame-generation runtime; the MAKO-FG model is fetched separately
-# at runtime and is never bundled in this APK.
+# Build the pinned, MIT-licensed Bloodframe Android Vulkan runtime.
+# The MAKO-FG model remains external and is never bundled into this APK.
 set(BLOODFRAME ON CACHE BOOL "Build the Bloodframe Android Vulkan backend" FORCE)
-set(BLOODFRAME_BUILD_SMOKE OFF CACHE BOOL "Smoke tests are run on a device harness" FORCE)
+set(BLOODFRAME_BUILD_SMOKE OFF CACHE BOOL "Device smoke tests are built separately" FORCE)
 add_subdirectory(
     ${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/bloodframe
     ${CMAKE_CURRENT_BINARY_DIR}/bloodframe
