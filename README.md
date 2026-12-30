@@ -35,3 +35,7 @@ If the runtime extension is missing, the app must report unsupported and stop; i
 True insertion into CODM's own presentation stream is still not implemented. That requires integration inside the game's renderer, an OEM/vendor system component, or a custom platform build with compositor integration. Do not describe this overlay prototype as native in-game 2x/3x frame generation.
 
 See `docs/FRAME_GENERATION_STATUS.md` for the architecture, limits and acceptance criteria.
+
+## AI contributor handoff
+
+Before changing frame-generation code, read [`AI_HANDOFF/README.md`](AI_HANDOFF/README.md) and all linked handoff documents. The handoff records the unresolved duplicate-CODM-screen bug, the intended outcome, platform constraints, engineering rules, and device acceptance tests.
