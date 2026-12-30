@@ -202,10 +202,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_boosting.value) return
         _boosting.value = true
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching { Booster.boost(getApplication()) }.getOrNull()
+            runCatching {
+                withContext(Dispatchers.IO) { Booster.boost(getApplication()) }
+            }.onSuccess { result ->
+                _boostResult.value = result
+                _frameBoostStatus.value =
+                    "Cleanup finished · app cache cleared ${result.cacheClearedBytes / (1024 * 1024)} MB · available RAM ${result.beforeAvailMb} → ${result.afterAvailMb} MB"
+            }.onFailure { error ->
+                _boostResult.value = null
+                _frameBoostStatus.value = "Cleanup failed: ${error.message ?: "unknown error"}"
             }
-            _boostResult.value = result
             _boosting.value = false
         }
     }
