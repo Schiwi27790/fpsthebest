@@ -130,7 +130,7 @@ fun EngineScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatusDot(ok = shizukuGranted)
-                    Text(text = "Active", style = MaterialTheme.typography.labelMedium, color = Accent)
+                    Text(text = if (shizukuGranted) "Connected" else "Setup", style = MaterialTheme.typography.labelMedium, color = if (shizukuGranted) Accent else Gray)
                 }
             }
         }
@@ -292,7 +292,7 @@ fun EngineScreen(
         GameZCard {
             ToggleRow(
                 title = "Competitive Low Latency",
-                subtitle = "Trims SurfaceFlinger queue · best with 2× from 60 FPS for gyro/FPS.",
+                subtitle = "Saved preference only. SurfaceFlinger queue tuning is not connected in this build.",
                 checked = competitiveLowLatency,
                 onCheckedChange = { vm.prefs.competitiveLowLatency = it }
             )
@@ -378,7 +378,7 @@ fun EngineScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("VISUAL FILTER")
+                SectionLabel("VISUAL FILTER · NOT APPLIED")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("OFF", "NIGHT", "EDGE", "OLED").forEach { filter ->
                         SegmentChip(
