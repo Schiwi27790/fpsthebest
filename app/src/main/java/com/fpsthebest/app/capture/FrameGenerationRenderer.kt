@@ -133,7 +133,7 @@ class FrameGenerationRenderer(
                 drawTexture(textures[2])
             } else {
                 onStatus(
-                    "AFME ERROR · driver rejected extrapolation command",
+                    "CAPTURING · AFME ERROR · driver rejected extrapolation command",
                     sourceFrames, generatedFrames, lastGpuTimeMs, 0
                 )
                 drawTexture(textures[latestIndex])
@@ -149,7 +149,7 @@ class FrameGenerationRenderer(
         if (now - lastStatsAt >= 1000L) {
             val outputDrawHz = drawsInWindow * 1000 / (now - lastStatsAt).toInt().coerceAtLeast(1)
             onStatus(
-                "AFME ACTIVE · source $sourceFrames · generated $generatedFrames · overlay draw $outputDrawHz Hz",
+                "CAPTURING · AFME ACTIVE · source $sourceFrames · generated $generatedFrames · overlay draw $outputDrawHz Hz",
                 sourceFrames, generatedFrames, lastGpuTimeMs, outputDrawHz
             )
             drawsInWindow = 0
