@@ -46,7 +46,7 @@ Do not market an overlay preview as system-wide game frame generation.
 
 ## Interpolation algorithm roadmap
 
-The current CPU block-matching implementation is a bounded correctness reference only. It is not suitable for full-resolution 120 Hz processing.
+The current CPU block-matching implementation is a bounded correctness reference only. The new MediaProjection test captures the user-selected app/screen and runs this CPU reference on consecutive frames; it is a benchmark, not a presentation pipeline. It is not suitable for full-resolution 120 Hz processing.
 
 Recommended staged algorithm:
 1. Scene-cut and duplicate-frame detection.
@@ -82,10 +82,14 @@ The supplied diagnostic report shows Vulkan 1.3 and FP16 arithmetic support, but
 
 - CPU block-matching interpolation reference: implemented.
 - Existing display refresh/Game Mode controller: requests Android settings only; it does not generate frames.
-- MediaProjection capture service: not implemented.
+- MediaProjection capture + CPU interpolation benchmark: implemented as a consent-based foreground service; generated frames are measured and discarded.
 - Vulkan compute backend: not implemented.
 - Game-surface presentation integration: not implemented.
 - Actual in-game 2x/3x result: not implemented or verified.
+
+## Capture test limitations
+
+The in-app Capture Test requests Android MediaProjection consent, reads frames through an app-owned ImageReader, and reports captured, interpolated, dropped and processing-latency counters. It deliberately discards generated bitmaps after measurement. It does not render a replacement frame, does not change the selected app's SurfaceFlinger layer, and does not create an in-game FPS multiplier. Android may allow the user to select a single app during the consent flow; capture availability and dimensions remain device/OS dependent.
 
 ## Acceptance criteria before claiming frame generation
 
