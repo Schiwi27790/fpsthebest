@@ -87,7 +87,8 @@ class CaptureProcessingService : Service() {
             return START_NOT_STICKY
         }
         startForegroundCompat()
-        startCapture(code, data)
+        // One session at a time: ignore a repeated Start.
+        if (captureStopped) startCapture(code, data)
         return START_NOT_STICKY
     }
 
@@ -210,8 +211,7 @@ class CaptureProcessingService : Service() {
                 )
                 when (AdrenoFrameMotion.generateBloodframeFrame(current, generatedBitmap)) {
                     1 -> {
-                        current.recycle()
-                        if (!FrameGenerationOverlayAccessibilityService.submitGeneratedFrame(generatedBitmap)) {
+                        if (!FrameGenerationOverlayAccessibilityService.submitGeneratedFrame(generatedBitmap, current)) {
                             dropped++
                             fail("Bloodframe generated frame could not be submitted to the output overlay")
                             stopCapture()
@@ -292,7 +292,14 @@ class CaptureProcessingService : Service() {
         runCatching { reader?.setOnImageAvailableListener(null, null) }
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
-        runCatching { reader?.close() }
+        // Close on the capture thread so a frame being copied is never freed under it.
+        val oldReader = reader
+        val resetBloodframe = bloodframeMode
+        val release = Runnable {
+            runCatching { oldReader?.close() }
+            if (resetBloodframe) AdrenoFrameMotion.resetBloodframeFrameContext()
+        }
+        if (handler?.post(release) != true) release.run()
         reader = null
         runCatching { projection?.unregisterCallback(callback) }
         runCatching { projection?.stop() }
@@ -307,7 +314,6 @@ class CaptureProcessingService : Service() {
         prefs.interpolationFrames = generated.toInt()
         prefs.captureDropped = dropped.toInt()
         prefs.captureLatencyMs = lastLatencyMs.toInt()
-        if (bloodframeMode) AdrenoFrameMotion.resetBloodframeFrameContext()
         if (prefs.captureStatus.startsWith("CAPTURING")) {
             prefs.captureStatus = if (bloodframeMode) {
                 "STOPPED · $generated Bloodframe MAKO frames generated in the separate overlay"

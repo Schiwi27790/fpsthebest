@@ -19,6 +19,8 @@ class FrameGenerationRenderer(
     private val pendingLock = Any()
     private var pendingBitmap: Bitmap? = null
     private var pendingIsGenerated = false
+    /** Real frame to show on the draw after its generated in-between frame. */
+    private var followUpBitmap: Bitmap? = null
     private val textures = IntArray(3)
     private var latestIndex = -1
     private var previousIndex = -1
@@ -53,19 +55,24 @@ class FrameGenerationRenderer(
             pendingBitmap?.let { if (!it.isRecycled) it.recycle() }
             pendingBitmap = bitmap
             pendingIsGenerated = false
+            followUpBitmap?.recycle()
+            followUpBitmap = null
         }
         return true
     }
 
-    fun submitGeneratedFrame(bitmap: Bitmap): Boolean {
+    fun submitGeneratedFrame(bitmap: Bitmap, source: Bitmap): Boolean {
         if (!bloodframeMode || failed) {
             bitmap.recycle()
+            source.recycle()
             return false
         }
         synchronized(pendingLock) {
             pendingBitmap?.let { if (!it.isRecycled) it.recycle() }
             pendingBitmap = bitmap
             pendingIsGenerated = true
+            followUpBitmap?.recycle()
+            followUpBitmap = source
         }
         return true
     }
@@ -144,7 +151,7 @@ class FrameGenerationRenderer(
 
         try {
             val pending = synchronized(pendingLock) {
-                val frame = pendingBitmap
+                val frame = pendingBitmap ?: followUpBitmap.also { followUpBitmap = null }
                 val generated = pendingIsGenerated
                 pendingBitmap = null
                 pendingIsGenerated = false
@@ -155,7 +162,7 @@ class FrameGenerationRenderer(
             if (incoming != null) {
                 val generatedInput = pending.second
                 try {
-                    uploadSource(incoming)
+                    uploadSource(incoming, isSource = !generatedInput)
                 } finally {
                     if (!incoming.isRecycled) incoming.recycle()
                 }
@@ -215,7 +222,7 @@ class FrameGenerationRenderer(
         onStatus(message, sourceFrames, generatedFrames, lastGpuTimeMs, 0)
     }
 
-    private fun uploadSource(bitmap: Bitmap) {
+    private fun uploadSource(bitmap: Bitmap, isSource: Boolean) {
         if (bitmap.width <= 0 || bitmap.height <= 0) {
             throw IllegalArgumentException("Captured frame has invalid dimensions")
         }
@@ -240,11 +247,15 @@ class FrameGenerationRenderer(
         GLUtils.texSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, bitmap)
         previousIndex = latestIndex
         latestIndex = targetIndex
-        sourceFrames++
+        if (isSource) sourceFrames++
         extrapolationPending = previousIndex >= 0
     }
 
     private fun drawTexture(texture: Int) {
+        // The extrapolation call can leave its texture-sized viewport or framebuffer
+        // bound, which shrinks the output into a corner. Restore both on every draw.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
         GLES30.glUseProgram(program)
         GLES30.glBindVertexArray(vertexArray)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -291,6 +302,8 @@ class FrameGenerationRenderer(
         synchronized(pendingLock) {
             pendingBitmap?.let { if (!it.isRecycled) it.recycle() }
             pendingBitmap = null
+            followUpBitmap?.recycle()
+            followUpBitmap = null
         }
     }
 
@@ -304,7 +317,7 @@ class FrameGenerationRenderer(
             out vec2 vUv;
             void main() {
                 vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-                vUv = p * 0.5;
+                vUv = p;
                 gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
             }
         """
