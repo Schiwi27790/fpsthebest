@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.PixelFormat
 import android.opengl.GLSurfaceView
+import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
@@ -12,14 +13,12 @@ import android.view.accessibility.AccessibilityEvent
 import com.fpsthebest.app.data.AppPrefs
 
 /**
- * Full-display, non-touchable AFME output layer.
+ * Full-display, non-touchable output layer.
  *
- * The captured game image is stretched to the display bounds and composited
- * over the still-running game at partial window opacity. This intentionally
- * creates the two-layer visual requested by the user; it is a delayed mirror
- * overlay, not insertion into the game's own swapchain. The surface is fully
- * transparent until a valid frame arrives so startup/failure cannot black out
- * the device display.
+ * The layer is opaque so only one game image is visible. This requires
+ * single-app capture: a full-display capture would include this layer, which
+ * [FeedbackMarker] detects so the session can stop. This is not insertion into
+ * the game's own swapchain.
  */
 class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     private lateinit var windowManager: WindowManager
@@ -40,10 +39,6 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     private fun attachOutput(bloodframeMode: Boolean): Boolean {
         if (outputView != null) return true
         return runCatching {
-            val metrics = resources.displayMetrics
-            val outputWidth = metrics.widthPixels.coerceAtLeast(1)
-            val outputHeight = metrics.heightPixels.coerceAtLeast(1)
-
             val glView = GLSurfaceView(this).apply {
                 setEGLContextClientVersion(3)
                 setEGLConfigChooser(8, 8, 8, 8, 0, 0)
@@ -64,8 +59,8 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
             glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
 
             val params = WindowManager.LayoutParams(
-                outputWidth,
-                outputHeight,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -75,9 +70,15 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                 gravity = Gravity.TOP or Gravity.START
                 x = 0
                 y = 0
-                // Blend the stretched capture with the live CODM layer below.
-                // Keep this below full opacity to avoid hiding the original game.
-                alpha = 0.50f
+                // Opaque: any transparency shows the live game as a second image.
+                alpha = 1f
+                // Cover the whole display, including system bar and cutout areas,
+                // and follow rotation.
+                if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+                if (Build.VERSION.SDK_INT >= 28) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
             }
             // Save references before addView so the failure path can always detach.
             renderer = frameRenderer
@@ -89,6 +90,13 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
             prefs.captureStatus = "OVERLAY ERROR · ${it.message ?: "could not attach trusted output layer"}"
             false
         }
+    }
+
+    private fun setOutputVisible(visible: Boolean) {
+        val view = outputView ?: return
+        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        params.alpha = if (visible) 1f else 0f
+        runCatching { windowManager.updateViewLayout(view, params) }
     }
 
     private fun detachOutput() {
@@ -133,6 +141,16 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
         fun stopOverlay() {
             instance?.detachOutput()
         }
+
+        /** Hides the output while the captured app is off screen. Main thread only. */
+        @JvmStatic
+        fun setVisible(visible: Boolean) {
+            instance?.setOutputVisible(visible)
+        }
+
+        @JvmStatic
+        fun isFeedback(frame: android.graphics.Bitmap): Boolean =
+            instance?.renderer?.isFeedback(frame) == true
 
         @JvmStatic
         fun submitFrame(bitmap: android.graphics.Bitmap): Boolean {
