@@ -271,6 +271,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         prefs.setAutoFor(pkg, enabled)
     }
 
+    fun setAutoMode(enabled: Boolean) {
+        val app = getApplication<Application>()
+        if (enabled && !GameRepository.hasUsageAccess(app)) {
+            _frameBoostStatus.value = "Usage access is required for automatic game detection."
+            PlatformUtils.openUsageAccessSettings(app)
+            return
+        }
+        prefs.autoMode = enabled
+        _frameBoostStatus.value = if (enabled) "Automatic game detection enabled" else "Automatic game detection disabled"
+    }
+
     fun applyCustomHz(hz: Int) {
         prefs.frameBoostCustomHz = hz
     }
