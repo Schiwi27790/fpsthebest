@@ -9,16 +9,14 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 /**
- * Full-screen mirror renderer. It uses Qualcomm's driver-provided AFME extension
- * when exposed by the active GLES driver. It never claims to replace CODM's own
- * SurfaceFlinger layer.
+ * Full-screen mirror renderer. The alpha-capable EGL surface remains transparent
+ * until the first valid source frame is ready.
  */
 class FrameGenerationRenderer(
     private val onStatus: (String, Int, Int, Int, Int) -> Unit
 ) : GLSurfaceView.Renderer {
     private val pendingLock = Any()
     private var pendingBitmap: Bitmap? = null
-
     private val textures = IntArray(3)
     private var latestIndex = -1
     private var previousIndex = -1
@@ -30,6 +28,7 @@ class FrameGenerationRenderer(
     private var extrapolationPending = false
 
     @Volatile private var supportState = SUPPORT_UNKNOWN
+    @Volatile private var failed = false
     @Volatile var sourceFrames: Int = 0
         private set
     @Volatile var generatedFrames: Int = 0
@@ -41,7 +40,7 @@ class FrameGenerationRenderer(
     private var lastStatsAt = SystemClock.elapsedRealtime()
 
     fun submitFrame(bitmap: Bitmap): Boolean {
-        if (supportState == SUPPORT_UNSUPPORTED) {
+        if (supportState == SUPPORT_UNSUPPORTED || failed) {
             bitmap.recycle()
             return false
         }
@@ -52,7 +51,7 @@ class FrameGenerationRenderer(
         return true
     }
 
-    fun isSupported(): Boolean = supportState == SUPPORT_SUPPORTED
+    fun isSupported(): Boolean = supportState == SUPPORT_SUPPORTED && !failed
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         latestIndex = -1
@@ -61,8 +60,10 @@ class FrameGenerationRenderer(
         height = 0
         extrapolationPending = false
         program = 0
-        GLES30.glClearColor(0f, 0f, 0f, 1f)
+        // Critical safety behavior: an empty/error frame is transparent, not black.
+        GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+
         val extensionCount = IntArray(1)
         GLES30.glGetIntegerv(GLES30.GL_NUM_EXTENSIONS, extensionCount, 0)
         val extensionListed = (0 until extensionCount[0]).any {
@@ -77,10 +78,7 @@ class FrameGenerationRenderer(
             SUPPORT_UNSUPPORTED
         }
         if (supportState == SUPPORT_UNSUPPORTED) {
-            onStatus(
-                "UNSUPPORTED · Qualcomm GL_QCOM_frame_extrapolation is not exposed by this driver",
-                sourceFrames, generatedFrames, lastGpuTimeMs, 0
-            )
+            reportFailure("UNSUPPORTED · Qualcomm GL_QCOM_frame_extrapolation is not exposed by this driver")
             return
         }
 
@@ -91,23 +89,20 @@ class FrameGenerationRenderer(
             GLES30.glGenVertexArrays(1, vao, 0)
             vertexArray = vao[0]
             GLES30.glGenTextures(3, textures, 0)
+            for (texture in textures) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            }
         } catch (error: Throwable) {
             supportState = SUPPORT_UNSUPPORTED
-            onStatus(
-                "AFME INIT ERROR · ${error.message ?: "OpenGL setup failed"}",
-                sourceFrames, generatedFrames, lastGpuTimeMs, 0
-            )
+            reportFailure("AFME INIT ERROR · \${error.message ?: "OpenGL setup failed"}")
             return
         }
-        for (texture in textures) {
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-        }
         onStatus(
-            "CAPTURING · AFME READY · Qualcomm frame extrapolation extension verified",
+            "AFME READY · transparent output waiting for first captured frame",
             sourceFrames, generatedFrames, lastGpuTimeMs, 0
         )
     }
@@ -117,58 +112,69 @@ class FrameGenerationRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        if (supportState != SUPPORT_SUPPORTED || program == 0) {
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-            return
-        }
+        // Never expose an uninitialized or failed opaque buffer to the user.
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        if (supportState != SUPPORT_SUPPORTED || program == 0 || failed) return
 
-        val incoming = synchronized(pendingLock) {
-            val frame = pendingBitmap
-            pendingBitmap = null
-            frame
-        }
+        try {
+            val incoming = synchronized(pendingLock) {
+                val frame = pendingBitmap
+                pendingBitmap = null
+                frame
+            }
 
-        if (incoming != null) {
-            uploadSource(incoming)
-            if (!incoming.isRecycled) incoming.recycle()
-            drawTexture(textures[latestIndex])
-        } else if (extrapolationPending && previousIndex >= 0 && latestIndex >= 0) {
-            val started = SystemClock.elapsedRealtimeNanos()
-            val success = AdrenoFrameMotion.extrapolate(
-                textures[previousIndex], textures[latestIndex], textures[2], 0.5f
-            )
-            lastGpuTimeMs = ((SystemClock.elapsedRealtimeNanos() - started) / 1_000_000L).toInt()
-            extrapolationPending = false
-            if (success) {
+            if (incoming != null) {
+                try {
+                    uploadSource(incoming)
+                } finally {
+                    if (!incoming.isRecycled) incoming.recycle()
+                }
+                if (latestIndex >= 0) drawTexture(textures[latestIndex])
+            } else if (extrapolationPending && previousIndex >= 0 && latestIndex >= 0) {
+                val started = SystemClock.elapsedRealtimeNanos()
+                val success = AdrenoFrameMotion.extrapolate(
+                    textures[previousIndex], textures[latestIndex], textures[2], 0.5f
+                )
+                lastGpuTimeMs = ((SystemClock.elapsedRealtimeNanos() - started) / 1_000_000L).toInt()
+                extrapolationPending = false
+                if (!success) {
+                    reportFailure("AFME ERROR · driver rejected extrapolation command")
+                    return
+                }
                 generatedFrames++
                 drawTexture(textures[2])
-            } else {
-                onStatus(
-                    "CAPTURING · AFME ERROR · driver rejected extrapolation command",
-                    sourceFrames, generatedFrames, lastGpuTimeMs, 0
-                )
+            } else if (latestIndex >= 0) {
                 drawTexture(textures[latestIndex])
             }
-        } else if (latestIndex >= 0) {
-            drawTexture(textures[latestIndex])
-        } else {
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-        }
 
-        drawsInWindow++
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastStatsAt >= 1000L) {
-            val outputDrawHz = drawsInWindow * 1000 / (now - lastStatsAt).toInt().coerceAtLeast(1)
-            onStatus(
-                "CAPTURING · AFME ACTIVE · source $sourceFrames · generated $generatedFrames · overlay draw $outputDrawHz Hz",
-                sourceFrames, generatedFrames, lastGpuTimeMs, outputDrawHz
-            )
-            drawsInWindow = 0
-            lastStatsAt = now
+            drawsInWindow++
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastStatsAt >= 1000L) {
+                val outputDrawHz = drawsInWindow * 1000 / (now - lastStatsAt).toInt().coerceAtLeast(1)
+                onStatus(
+                    "CAPTURING · AFME ACTIVE · source $sourceFrames · generated $generatedFrames · overlay draw $outputDrawHz Hz",
+                    sourceFrames, generatedFrames, lastGpuTimeMs, outputDrawHz
+                )
+                drawsInWindow = 0
+                lastStatsAt = now
+            }
+        } catch (error: Throwable) {
+            reportFailure("AFME RENDER ERROR · \${error.message ?: error.javaClass.simpleName}")
         }
     }
 
+    private fun reportFailure(message: String) {
+        if (failed) return
+        failed = true
+        supportState = SUPPORT_UNSUPPORTED
+        releasePending()
+        onStatus(message, sourceFrames, generatedFrames, lastGpuTimeMs, 0)
+    }
+
     private fun uploadSource(bitmap: Bitmap) {
+        if (bitmap.width <= 0 || bitmap.height <= 0) {
+            throw IllegalArgumentException("Captured frame has invalid dimensions")
+        }
         if (bitmap.width != width || bitmap.height != height) {
             width = bitmap.width
             height = bitmap.height
@@ -187,7 +193,6 @@ class FrameGenerationRenderer(
         val targetIndex = if (latestIndex == 0) 1 else 0
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[targetIndex])
         GLUtils.texSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, bitmap)
-
         previousIndex = latestIndex
         latestIndex = targetIndex
         sourceFrames++
@@ -195,7 +200,6 @@ class FrameGenerationRenderer(
     }
 
     private fun drawTexture(texture: Int) {
-        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         GLES30.glUseProgram(program)
         GLES30.glBindVertexArray(vertexArray)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
