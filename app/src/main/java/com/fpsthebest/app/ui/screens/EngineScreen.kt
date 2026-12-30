@@ -58,13 +58,17 @@ fun EngineScreen(
     vm: AppViewModel,
     revision: Int,
     onSettingsClick: () -> Unit,
-    onHelpClick: () -> Unit
+    onHelpClick: () -> Unit,
+    onCaptureRequest: () -> Unit,
+    onCaptureStop: () -> Unit
 ) {
     val context = LocalContext.current
     val deviceInfo by vm.deviceInfo.collectAsState()
     val frameBoostBusy by vm.frameBoostBusy.collectAsState()
     val frameBoostStatus by vm.frameBoostStatus.collectAsState()
     val shizukuGranted by vm.shizukuGranted.collectAsState()
+    val captureStatus = vm.prefs.captureStatus
+    val captureRunning = captureStatus.startsWith("CAPTURING")
 
     val frameGenMode = vm.prefs.frameGenMode
     val competitiveLowLatency = vm.prefs.competitiveLowLatency
@@ -171,7 +175,7 @@ fun EngineScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (frameGenMode == "OFF") "DISPLAY REQUEST · OFF" else "DISPLAY REQUEST · SELECTED",
+                            text = if (captureRunning) "CAPTURE TEST · ACTIVE" else "CAPTURE TEST · READY",
                             style = MaterialTheme.typography.labelMedium,
                             color = Gray,
                             fontWeight = FontWeight.Bold
@@ -200,26 +204,9 @@ fun EngineScreen(
                 Spacer(Modifier.height(24.dp))
                 // Display refresh request only; no generated frames are inserted into games.
                 GameZButton(
-                    text = when {
-                        frameBoostBusy -> "Applying…"
-                        !shizukuGranted -> "Connect Shizuku"
-                        frameGenMode == "OFF" -> "Arm Engine"
-                        else -> "Disarm Engine"
-                    },
-                    onClick = {
-                        if (!shizukuGranted) {
-                            vm.requestShizukuPermission()
-                        } else if (frameGenMode == "OFF") {
-                            vm.prefs.frameGenMode = "X2"
-                            vm.prefs.frameBoostMode = "X2"
-                            vm.applyFrameBoost(FrameBoostController.Mode.X2)
-                        } else {
-                            vm.prefs.frameGenMode = "OFF"
-                            vm.prefs.frameBoostMode = "OFF"
-                            vm.applyFrameBoost(FrameBoostController.Mode.OFF)
-                        }
-                    },
-                    enabled = !frameBoostBusy,
+                    text = if (captureRunning) "Stop Capture Test" else "Start Capture Test",
+                    onClick = { if (captureRunning) onCaptureStop() else onCaptureRequest() },
+                    enabled = true,
                     accent = Accent
                 )
             }
@@ -249,8 +236,15 @@ fun EngineScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "This build can request display refresh and Android Game Mode settings. It does not generate or insert extra frames into games. The interpolation code is a separate offline reference and is not connected to live capture.",
+                    text = "Capture Test uses Android's consent screen to capture the selected app and run the CPU interpolation reference on consecutive frames. It measures processing only: generated frames are not inserted into the game's display surface.",
                     style = MaterialTheme.typography.bodySmall,
+                    color = Gray
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(text = captureStatus, style = MaterialTheme.typography.bodySmall, color = if (captureRunning) Accent else Gray)
+                Text(
+                    text = "Captured ${vm.prefs.captureFrames} · interpolated ${vm.prefs.interpolationFrames} · dropped ${vm.prefs.captureDropped} · last processing ${vm.prefs.captureLatencyMs} ms",
+                    style = MaterialTheme.typography.labelSmall,
                     color = Gray
                 )
             }
@@ -263,7 +257,7 @@ fun EngineScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("REFRESH MODE · NO FRAME INSERTION")
+                SectionLabel("DISPLAY REFRESH REQUEST")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SegmentChip(text = "OFF", selected = frameGenMode == "OFF", onClick = { 
                         vm.prefs.frameGenMode = "OFF"
