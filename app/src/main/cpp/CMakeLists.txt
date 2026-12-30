@@ -16,6 +16,7 @@ target_compile_features(afme PRIVATE cxx_std_17)
 find_library(ANDROID_LOG_LIB log)
 find_library(ANDROID_EGL_LIB EGL)
 find_library(ANDROID_GLES_LIB GLESv3)
+find_library(ANDROID_DL_LIB dl)
 
 target_link_libraries(
     afme
@@ -24,4 +25,5 @@ target_link_libraries(
     ${ANDROID_LOG_LIB}
     ${ANDROID_EGL_LIB}
     ${ANDROID_GLES_LIB}
+    ${ANDROID_DL_LIB}
 )

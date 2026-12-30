@@ -9,5 +9,8 @@ public final class AdrenoFrameMotion {
     private AdrenoFrameMotion() {}
 
     public static native boolean hasFrameExtrapolation();
+
+    /** True only when the linked Bloodframe v2 C API can be loaded. */
+    public static native boolean hasBloodframeApi();
     public static native boolean extrapolate(int source0, int source1, int output, float scaleFactor);
 }
