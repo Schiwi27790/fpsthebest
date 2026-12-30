@@ -7,6 +7,8 @@
 
 #include <array>
 #include <cstring>
+#include <cstdio>
+#include <vector>
 #include <mutex>
 #include <string>
 
