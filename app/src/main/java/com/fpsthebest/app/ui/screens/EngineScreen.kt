@@ -68,6 +68,7 @@ fun EngineScreen(
     val supportedModes by vm.displayModes.collectAsState()
     val frameBoostBusy by vm.frameBoostBusy.collectAsState()
     val frameBoostStatus by vm.frameBoostStatus.collectAsState()
+    val makoModelStatus by vm.makoModelStatus.collectAsState()
     val shizukuGranted by vm.shizukuGranted.collectAsState()
     val captureStatus = vm.prefs.captureStatus
     val captureRunning = captureStatus.startsWith("CAPTURING")
@@ -229,6 +230,23 @@ fun EngineScreen(
                     text = "The Bloodframe Android Vulkan library is now part of the native build. The app does not yet initialize bb_lsfg_init_v2, allocate/import AHardwareBuffers, submit frames, or present generated Vulkan outputs. The existing capture preview remains a separate overlay prototype and must not be treated as Vulkan frame generation.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "MAKO-FG V1.24 model · external download · CC BY-NC 4.0 · non-commercial use only. Attribution: MAKO FG by Eugenio Segala.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Gray
+                )
+                GameZButton(
+                    text = if (makoModelStatus.startsWith("DOWNLOADING")) "VERIFYING MAKO MODEL…" else "DOWNLOAD & VERIFY MAKO MODEL",
+                    onClick = { vm.installMakoModel() },
+                    enabled = !makoModelStatus.startsWith("DOWNLOADING") && !captureRunning,
+                    accent = Accent
+                )
+                Text(
+                    text = makoModelStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (makoModelStatus.startsWith("VERIFIED")) Accent else if (makoModelStatus.startsWith("MODEL ERROR")) Danger else Gray
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(text = captureStatus, style = MaterialTheme.typography.bodySmall, color = if (captureRunning) Accent else Gray)
