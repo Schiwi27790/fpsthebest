@@ -80,7 +80,7 @@ fun GamesScreen(
                 checked = autoMode,
                 onCheckedChange = { vm.setAutoMode(it) }
             )
-            if (frameBoostStatus.contains("Usage access")) {
+            if (frameBoostStatus.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(frameBoostStatus, style = MaterialTheme.typography.bodySmall, color = Gray)
             }
