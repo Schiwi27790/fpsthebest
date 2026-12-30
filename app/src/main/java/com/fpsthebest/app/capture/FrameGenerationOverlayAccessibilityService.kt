@@ -4,20 +4,16 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.PixelFormat
+import android.opengl.GLSurfaceView
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
-import android.opengl.GLSurfaceView
 import android.view.accessibility.AccessibilityEvent
 import com.fpsthebest.app.data.AppPrefs
 
 /**
- * Provides a trusted, non-touchable full-screen output layer. Android 12+ blocks
- * opaque pass-through touches for ordinary application overlays, so this layer
- * must be created by an explicitly user-enabled AccessibilityService.
- *
- * This service does not inspect windows, read screen text, retrieve node content,
- * inject gestures, or modify game input.
+ * Trusted, non-touchable frame-output layer.
+ * The alpha-capable surface stays transparent until a valid frame is drawn.
  */
 class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
     private lateinit var windowManager: WindowManager
@@ -40,9 +36,10 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
         return runCatching {
             val glView = GLSurfaceView(this).apply {
                 setEGLContextClientVersion(3)
+                setEGLConfigChooser(8, 8, 8, 8, 0, 0)
                 setPreserveEGLContextOnPause(true)
                 setZOrderOnTop(true)
-                holder.setFormat(PixelFormat.OPAQUE)
+                holder.setFormat(PixelFormat.TRANSLUCENT)
             }
             val frameRenderer = FrameGenerationRenderer { status, source, generated, latency, _ ->
                 prefs.captureFrames = source
@@ -64,17 +61,19 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.OPAQUE
+                PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
                 alpha = 1f
             }
-            windowManager.addView(glView, params)
+            // Save references before addView so the failure path can always detach.
             renderer = frameRenderer
             outputView = glView
+            windowManager.addView(glView, params)
             true
         }.getOrElse {
-            prefs.captureStatus = "OVERLAY ERROR · ${it.message ?: "could not attach trusted output layer"}"
+            detachOutput()
+            prefs.captureStatus = "OVERLAY ERROR · \${it.message ?: "could not attach trusted output layer"}"
             false
         }
     }
