@@ -47,7 +47,32 @@ object PlatformUtils {
         }
     }
 
-    fun openDeveloperOptions(context: Context) {\n        runCatching {\n            context.startActivity(\n                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n            )\n        }.onFailure { openDisplaySettings(context) }\n    }\n\n    fun openNotificationSettings(context: Context) {\n        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)\n            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)\n            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n        runCatching { context.startActivity(intent) }\n    }\n\n    fun openShizuku(context: Context) {\n        val launch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")\n        if (launch != null) {\n            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n            runCatching { context.startActivity(launch) }\n        } else {\n            openUrl(context, "https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api")\n        }\n    }\n\n    fun openDisplaySettings(context: Context) {
+    fun openDeveloperOptions(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure { openDisplaySettings(context) }
+    }
+
+    fun openNotificationSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openShizuku(context: Context) {
+        val launch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(launch) }
+        } else {
+            openUrl(context, "https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api")
+        }
+    }
+
+    fun openDisplaySettings(context: Context) {
         runCatching {
             context.startActivity(
                 Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

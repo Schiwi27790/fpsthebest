@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.fpsthebest.app.ui.theme.SurfaceHigh
 import com.fpsthebest.app.data.FrameBoostController
 import com.fpsthebest.app.ui.AppViewModel
 import com.fpsthebest.app.ui.components.GameZButton
@@ -57,7 +56,9 @@ import com.fpsthebest.app.ui.theme.White
 @Composable
 fun EngineScreen(
     vm: AppViewModel,
-    revision: Int
+    revision: Int,
+    onSettingsClick: () -> Unit,
+    onHelpClick: () -> Unit
 ) {
     val context = LocalContext.current
     val deviceInfo by vm.deviceInfo.collectAsState()
@@ -112,7 +113,7 @@ fun EngineScreen(
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(SurfaceHigh)
-                        .clickable { },
+                        .clickable(onClick = onHelpClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(imageVector = Icons.Rounded.Help, contentDescription = "Help", tint = White)
@@ -122,20 +123,20 @@ fun EngineScreen(
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(SurfaceHigh)
-                        .clickable { },
+                        .clickable(onClick = onSettingsClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(imageVector = Icons.Rounded.Settings, contentDescription = "Settings", tint = White)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatusDot(ok = shizukuGranted)
-                    Text(text = "Active", style = MaterialTheme.typography.labelMedium, color = Accent)
+                    Text(text = if (shizukuGranted) "Connected" else "Setup", style = MaterialTheme.typography.labelMedium, color = if (shizukuGranted) Accent else Gray)
                 }
             }
         }
 
         // Hero section with ring visual
-        GameZCard(borderColor = Accent) {
+        GameZCard(borderColor = SurfaceHigh) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -170,7 +171,7 @@ fun EngineScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "CPU REFERENCE · NOT ARMED",
+                            text = if (frameGenMode == "OFF") "DISPLAY REQUEST · OFF" else "DISPLAY REQUEST · SELECTED",
                             style = MaterialTheme.typography.labelMedium,
                             color = Gray,
                             fontWeight = FontWeight.Bold
@@ -192,29 +193,30 @@ fun EngineScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "${deviceInfo?.peakRefreshRate?.toInt() ?: 120} FPS · ${deviceInfo?.soc ?: "Adreno (TM) 825"}",
+                    text = "${deviceInfo?.peakRefreshRate?.toInt() ?: 120} Hz · ${deviceInfo?.soc ?: "Adreno (TM) 825"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Gray
                 )
                 Spacer(Modifier.height(24.dp))
-                // This applies a supported display/Game Mode request; it does not generate frames.
+                // Display refresh request only; no generated frames are inserted into games.
                 GameZButton(
                     text = when {
                         frameBoostBusy -> "Applying…"
                         !shizukuGranted -> "Connect Shizuku"
-                        frameGenMode == "OFF" -> "Enable 2× refresh"
-                        else -> "Apply ${frameGenMode} refresh mode"
+                        frameGenMode == "OFF" -> "Arm Engine"
+                        else -> "Disarm Engine"
                     },
                     onClick = {
                         if (!shizukuGranted) {
                             vm.requestShizukuPermission()
+                        } else if (frameGenMode == "OFF") {
+                            vm.prefs.frameGenMode = "X2"
+                            vm.prefs.frameBoostMode = "X2"
+                            vm.applyFrameBoost(FrameBoostController.Mode.X2)
                         } else {
-                            val selected = if (frameGenMode == "OFF") "X2" else frameGenMode
-                            vm.prefs.frameGenMode = selected
-                            vm.prefs.frameBoostMode = selected
-                            val mode = FrameBoostController.Mode.values()
-                                .firstOrNull { it.name == selected } ?: FrameBoostController.Mode.X2
-                            vm.applyFrameBoost(mode)
+                            vm.prefs.frameGenMode = "OFF"
+                            vm.prefs.frameBoostMode = "OFF"
+                            vm.applyFrameBoost(FrameBoostController.Mode.OFF)
                         }
                     },
                     enabled = !frameBoostBusy,
@@ -234,10 +236,7 @@ fun EngineScreen(
                     Text(text = "• ${deviceInfo?.soc ?: "Adreno (TM) 825"}", style = MaterialTheme.typography.bodyMedium, color = White)
                     Text(text = "Vulkan runtime probe not yet available", style = MaterialTheme.typography.bodySmall, color = Gray)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SegmentChip(text = "Guaranteed", selected = false, onClick = { })
-                    SegmentChip(text = "Verified Working ›", selected = false, onClick = { })
-                }
+                SegmentChip(text = "Probe details ›", selected = false, onClick = onHelpClick)
             }
         }
 
@@ -250,7 +249,7 @@ fun EngineScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "A CPU motion-compensated interpolation reference is implemented. It is not yet connected to live screen capture or game-surface presentation. 2×/3× selections do not currently generate extra in-game frames.",
+                    text = "This build can request display refresh and Android Game Mode settings. It does not generate or insert extra frames into games. The interpolation code is a separate offline reference and is not connected to live capture.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
@@ -264,7 +263,7 @@ fun EngineScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("FRAME GENERATION")
+                SectionLabel("REFRESH MODE · NO FRAME INSERTION")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SegmentChip(text = "OFF", selected = frameGenMode == "OFF", onClick = { 
                         vm.prefs.frameGenMode = "OFF"
@@ -294,7 +293,7 @@ fun EngineScreen(
         GameZCard {
             ToggleRow(
                 title = "Competitive Low Latency",
-                subtitle = "Trims SurfaceFlinger queue · best with 2× from 60 FPS for gyro/FPS.",
+                subtitle = "Saved preference only. SurfaceFlinger queue tuning is not connected in this build.",
                 checked = competitiveLowLatency,
                 onCheckedChange = { vm.prefs.competitiveLowLatency = it }
             )
@@ -327,7 +326,7 @@ fun EngineScreen(
                 Spacer(Modifier.height(8.dp))
                 SliderRow(
                     label = "Fine-tune",
-                    subtitle = "Lower values reduce GPU load and heat on mid-range chips.",
+                    subtitle = "Saved as a preference only; no render pipeline consumes this value yet.",
                     value = if (flowScale == -1) 100f else flowScale.toFloat(),
                     onValueChange = { vm.prefs.flowScale = it.toInt() },
                     min = 10f,
@@ -344,7 +343,7 @@ fun EngineScreen(
                 Spacer(Modifier.height(8.dp))
                 SliderRow(
                     label = "Spatial Sharpness",
-                    subtitle = "Edge enhancement for cleaner detail",
+                    subtitle = "Saved as a preference only; live image processing is not connected.",
                     value = spatialSharpness.toFloat(),
                     onValueChange = { vm.prefs.spatialSharpness = it.toInt() },
                     min = 0f,
@@ -354,7 +353,7 @@ fun EngineScreen(
                 Spacer(Modifier.height(8.dp))
                 ToggleRow(
                     title = "HDR Vibrance",
-                    subtitle = "Enhances color saturation and dynamic range",
+                    subtitle = "Saved as a preference only; live image processing is not connected.",
                     checked = hdrVibranceEnabled,
                     onCheckedChange = { vm.prefs.hdrVibranceEnabled = it }
                 )
@@ -380,7 +379,7 @@ fun EngineScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("VISUAL FILTER")
+                SectionLabel("VISUAL FILTER · NOT APPLIED")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("OFF", "NIGHT", "EDGE", "OLED").forEach { filter ->
                         SegmentChip(

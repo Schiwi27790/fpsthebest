@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +25,7 @@ import com.fpsthebest.app.ui.components.SectionLabel
 import com.fpsthebest.app.ui.components.SegmentChip
 import com.fpsthebest.app.ui.components.SliderRow
 import com.fpsthebest.app.ui.components.ToggleRow
+import com.fpsthebest.app.data.FrameBoostController
 import com.fpsthebest.app.ui.theme.Accent
 import com.fpsthebest.app.ui.theme.Gray
 import com.fpsthebest.app.ui.theme.White
@@ -45,6 +47,9 @@ fun BoosterScreen(
     val allForegroundApps = vm.prefs.allForegroundApps
     val focusShieldSilence = vm.prefs.focusShieldSilence
     val focusShieldAutoBrightness = vm.prefs.focusShieldAutoBrightness
+    val boosting by vm.boosting.collectAsState()
+    val boostResult by vm.boostResult.collectAsState()
+    val shizukuGranted by vm.shizukuGranted.collectAsState()
 
     Column(
         modifier = Modifier
@@ -53,6 +58,40 @@ fun BoosterScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        GameZCard(borderColor = Accent) {
+            SectionLabel("QUICK ACTIONS")
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GameZButton(
+                    text = if (boosting) "BOOSTING…" else "BOOST NOW",
+                    onClick = { vm.boostNow() },
+                    modifier = Modifier.weight(1f),
+                    enabled = !boosting,
+                    accent = Accent
+                )
+                GameZButton(
+                    text = if (vm.prefs.overlayRunning) "STOP HUD" else "START HUD",
+                    onClick = { if (vm.prefs.overlayRunning) vm.stopOverlay() else vm.startOverlay() },
+                    modifier = Modifier.weight(1f),
+                    filled = false,
+                    accent = Accent
+                )
+            }
+            if (boostResult != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Boost finished · " + boostResult!!.freedMb + " MB memory change",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Gray
+                )
+            }
+            Text(
+                text = "Recording and Focus Shield options below currently save preferences only; their background services are not implemented.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Gray
+            )
+        }
+
         // Recording Settings
         GameZCard {
             SectionLabel("RECORDING SETTINGS")
@@ -164,7 +203,21 @@ fun BoosterScreen(
                         SegmentChip(
                             text = if (hz == "AUTO") "AUTO" else "$hz Hz",
                             selected = refreshRateLock == hz,
-                            onClick = { vm.prefs.refreshRateLock = hz }
+                            onClick = {
+                                vm.prefs.refreshRateLock = hz
+                                if (!shizukuGranted) {
+                                    vm.requestShizukuPermission()
+                                } else if (hz == "AUTO") {
+                                    vm.prefs.frameGenMode = "OFF"
+                                    vm.prefs.frameBoostMode = "OFF"
+                                    vm.applyFrameBoost(FrameBoostController.Mode.OFF)
+                                } else {
+                                    vm.prefs.frameGenMode = "CUSTOM"
+                                    vm.prefs.frameBoostMode = "CUSTOM"
+                                    vm.applyCustomHz(hz.toInt())
+                                    vm.applyFrameBoost(FrameBoostController.Mode.CUSTOM)
+                                }
+                            }
                         )
                     }
                 }
