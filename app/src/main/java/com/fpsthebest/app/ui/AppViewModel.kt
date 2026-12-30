@@ -239,7 +239,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 panelMaxHz = panelMax,
                 prefs = prefs
             )
-            prefs.frameBoostMode = mode.name
+            if (result.ok) {
+                prefs.frameBoostMode = mode.name
+            }
             _frameBoostStatus.value = result.summary
             _frameBoostBusy.value = false
             refreshShizuku()
