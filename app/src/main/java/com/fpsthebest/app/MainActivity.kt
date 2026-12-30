@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import com.fpsthebest.app.capture.CaptureProcessingService
+import com.fpsthebest.app.data.AppPrefs
 import com.fpsthebest.app.ui.AppRoot
 import com.fpsthebest.app.ui.theme.FpsTheBestTheme
 
@@ -23,6 +24,8 @@ class MainActivity : ComponentActivity() {
                 .putExtra(CaptureProcessingService.EXTRA_RESULT_CODE, result.resultCode)
                 .putExtra(CaptureProcessingService.EXTRA_RESULT_DATA, data)
             ContextCompat.startForegroundService(this, service)
+        } else {
+            AppPrefs(this).captureStatus = "CANCELLED · screen-capture permission was not granted"
         }
     }
 

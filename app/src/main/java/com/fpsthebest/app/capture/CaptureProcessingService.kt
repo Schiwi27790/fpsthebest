@@ -42,6 +42,7 @@ class CaptureProcessingService : Service() {
     private var dropped = 0L
     private var lastLatencyMs = 0.0
     private var lastNotifyAt = 0L
+    private var lastStatsWriteAt = 0L
     private var processing = false
 
     private val callback = object : MediaProjection.Callback() {
@@ -94,12 +95,16 @@ class CaptureProcessingService : Service() {
             display.getRealMetrics(metrics)
             worker = HandlerThread("FpsFrameCapture").also { it.start() }
             handler = Handler(worker!!.looper)
-            reader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 3)
+            // Bound CPU-side RGBA allocations on high-resolution devices.
+            val scale = minOf(1f, 960f / metrics.widthPixels, 960f / metrics.heightPixels)
+            val captureWidth = (metrics.widthPixels * scale).toInt().coerceAtLeast(1)
+            val captureHeight = (metrics.heightPixels * scale).toInt().coerceAtLeast(1)
+            reader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3)
             reader!!.setOnImageAvailableListener({ processLatest(it) }, handler)
             virtualDisplay = mp.createVirtualDisplay(
                 "FPSTheBestCapture",
-                metrics.widthPixels,
-                metrics.heightPixels,
+                captureWidth,
+                captureHeight,
                 metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader!!.surface,
@@ -149,15 +154,20 @@ class CaptureProcessingService : Service() {
                     if (!old.isRecycled) old.recycle()
                 }
             }
-            prefs.captureFrames = captured.toInt()
-            prefs.interpolationFrames = generated.toInt()
-            prefs.captureDropped = dropped.toInt()
-            prefs.captureLatencyMs = lastLatencyMs.toInt()
-            prefs.captureStatus = "CAPTURING · \${generated} reference frames processed · not inserted"
             val now = System.currentTimeMillis()
+            // SharedPreferences listeners drive Compose refreshes; throttle telemetry writes
+            // so the benchmark does not trigger a UI recomposition for every captured frame.
+            if (now - lastStatsWriteAt >= 500L) {
+                lastStatsWriteAt = now
+                prefs.captureFrames = captured.toInt()
+                prefs.interpolationFrames = generated.toInt()
+                prefs.captureDropped = dropped.toInt()
+                prefs.captureLatencyMs = lastLatencyMs.toInt()
+                prefs.captureStatus = "CAPTURING · ${generated} reference frames processed · not inserted"
+            }
             if (now - lastNotifyAt > 1000) {
                 lastNotifyAt = now
-                updateNotification("Captured \${captured} · processed \${generated} · \${lastLatencyMs.toInt()} ms/frame")
+                updateNotification("Captured ${captured} · processed ${generated} · ${lastLatencyMs.toInt()} ms/frame")
             }
         } catch (e: Throwable) {
             fail(e.message ?: "Frame processing failed")
@@ -194,8 +204,12 @@ class CaptureProcessingService : Service() {
         runCatching { worker?.quitSafely() }
         worker = null
         handler = null
+        prefs.captureFrames = captured.toInt()
+        prefs.interpolationFrames = generated.toInt()
+        prefs.captureDropped = dropped.toInt()
+        prefs.captureLatencyMs = lastLatencyMs.toInt()
         if (prefs.captureStatus.startsWith("CAPTURING")) {
-            prefs.captureStatus = "STOPPED · \${generated} reference frames processed"
+            prefs.captureStatus = "STOPPED · ${generated} reference frames processed"
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
