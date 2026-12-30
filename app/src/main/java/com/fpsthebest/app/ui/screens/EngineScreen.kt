@@ -165,7 +165,7 @@ fun EngineScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "VULKAN ENGINE BUILD",
+                            text = "VULKAN BACKEND STATUS",
                             style = MaterialTheme.typography.labelMedium,
                             color = Accent,
                             fontWeight = FontWeight.Bold,
@@ -195,7 +195,7 @@ fun EngineScreen(
                 )
                 Spacer(Modifier.height(24.dp))
                 GameZButton(
-                    text = if (captureRunning) "STOP FRAME GENERATION" else "START FRAME GENERATION",
+                    text = if (captureRunning) "STOP OVERLAY PROTOTYPE" else "START OVERLAY PROTOTYPE",
                     onClick = { if (captureRunning) onCaptureStop() else onCaptureRequest() },
                     enabled = true,
                     accent = Accent
