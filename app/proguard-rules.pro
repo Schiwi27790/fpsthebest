@@ -1,0 +1,2 @@
+-keep class com.fpsthebest.app.overlay.** { *; }
+-dontwarn kotlinx.**
