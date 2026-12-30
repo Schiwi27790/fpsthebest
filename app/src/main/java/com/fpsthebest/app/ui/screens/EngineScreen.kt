@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.fpsthebest.app.ui.theme.SurfaceHigh
 import com.fpsthebest.app.data.FrameBoostController
 import com.fpsthebest.app.ui.AppViewModel
 import com.fpsthebest.app.ui.components.GameZButton
@@ -57,7 +56,9 @@ import com.fpsthebest.app.ui.theme.White
 @Composable
 fun EngineScreen(
     vm: AppViewModel,
-    revision: Int
+    revision: Int,
+    onSettingsClick: () -> Unit,
+    onHelpClick: () -> Unit
 ) {
     val context = LocalContext.current
     val deviceInfo by vm.deviceInfo.collectAsState()
@@ -112,7 +113,7 @@ fun EngineScreen(
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(SurfaceHigh)
-                        .clickable { },
+                        .clickable(onClick = onHelpClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(imageVector = Icons.Rounded.Help, contentDescription = "Help", tint = White)
@@ -122,7 +123,7 @@ fun EngineScreen(
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(SurfaceHigh)
-                        .clickable { },
+                        .clickable(onClick = onSettingsClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(imageVector = Icons.Rounded.Settings, contentDescription = "Settings", tint = White)
