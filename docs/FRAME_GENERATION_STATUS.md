@@ -78,6 +78,32 @@ Never infer displayed FPS from generated-frame count.
 
 The supplied diagnostic report shows Vulkan 1.3 and FP16 arithmetic support, but FP16 storage is reported false. It lists AHardwareBuffer and external semaphore FD extensions. It does not establish that the app can import the exact MediaProjection ImageReader format, access a game-owned swapchain, or present generated frames into that game's layer. The report also showed `fgGenerating=false` and a passthrough scheduler state. Treat these as probe data, not proof of active frame generation.
 
+## Bloodframe Vulkan backend integration (work in progress)
+
+The repository now pins the upstream Bloodframe source as a git submodule at
+`third_party/bloodframe`, at upstream commit
+`2eff8c871a7dadc59dc42afd2ebaac9b6c4def79`. Its Android C API supports the
+experimental MAKO-FG backend and AHardwareBuffer input/output. The model is
+not bundled: it is separately downloaded from the immutable MAKO-FG V1.24
+revision and must be SHA-256 verified before use.
+
+The model is licensed CC BY-NC 4.0 and restricted to non-commercial research
+and educational use. Keep the original LICENSE with the model and attribute
+“MAKO FG by Eugenio Segala”. Bloodframe source code is MIT; that does not
+change the model licence. Do not distribute the model in the APK or use it
+commercially.
+
+The first integration milestone builds Bloodframe for arm64-v8a using NDK
+r27+ and host `glslangValidator`. This does **not** yet mean the app calls
+`bb_lsfg_init_v2`, supplies compatible AHardwareBuffers, presents its
+generated outputs, or produces 2× frames. Those host/runtime steps remain
+separate acceptance gates and must not be counted as completed.
+
+Upstream's MAKO Android documentation explicitly says AHardwareBuffer
+transport and actual Android gameplay performance still require device
+verification. Its MAKO results are experimental and were tested on one
+Adreno 740 device; they are not evidence of Adreno 825 compatibility.
+
 ## Current repository implementation
 
 - CPU block-matching interpolation reference: retained as a reference only.

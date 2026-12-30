@@ -6,6 +6,8 @@ plugins {
 android {
     namespace = "com.fpsthebest.app"
     compileSdk = 34
+    ndkVersion = "27.2.12479018"
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.fpsthebest.app"
