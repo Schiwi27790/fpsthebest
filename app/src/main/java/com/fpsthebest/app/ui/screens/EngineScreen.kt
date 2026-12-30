@@ -223,7 +223,7 @@ fun EngineScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Uses Android MediaProjection to capture the selected game window, then Qualcomm GL_QCOM_frame_extrapolation to synthesize a future frame on the Adreno GPU. A trusted full-screen accessibility overlay displays alternating captured and extrapolated frames. Select COD Mobile only in the capture prompt, not the entire display.",
+                    text = "Uses Android MediaProjection to capture the selected game window, then Qualcomm GL_QCOM_frame_extrapolation to synthesize a future frame on the Adreno GPU. A small trusted floating preview displays the captured game beside the live CODM screen, alternating captured and extrapolated frames. Select COD Mobile only in the capture prompt, not the entire display.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
