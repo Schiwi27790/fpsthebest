@@ -468,3 +468,9 @@ Java_com_fpsthebest_app_capture_AdrenoFrameMotion_generateBloodframeFrame(
     }
     return generated ? 1 : (error.empty() ? 0 : -1);
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_fpsthebest_app_capture_AdrenoFrameMotion_resetBloodframeFrameContext(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> lock(gBloodframeMutex);
+    if (gBloodframeInitialized) releaseFrameContext();
+}
