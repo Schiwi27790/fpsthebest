@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.provider.Settings
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import android.opengl.GLSurfaceView
 import android.view.accessibility.AccessibilityEvent
@@ -45,7 +44,7 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                 setZOrderOnTop(true)
                 holder.setFormat(PixelFormat.OPAQUE)
             }
-            val frameRenderer = FrameGenerationRenderer(this) { status, source, generated, latency, drawHz ->
+            val frameRenderer = FrameGenerationRenderer { status, source, generated, latency, _ ->
                 prefs.captureFrames = source
                 prefs.interpolationFrames = generated
                 prefs.captureLatencyMs = latency
