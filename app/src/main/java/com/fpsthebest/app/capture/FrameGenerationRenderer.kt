@@ -61,8 +61,11 @@ class FrameGenerationRenderer(
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glClearColor(0f, 0f, 0f, 1f)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
-        val extensions = GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty()
-        val extensionListed = extensions.split(' ').any { it == "GL_QCOM_frame_extrapolation" }
+        val extensionCount = IntArray(1)
+        GLES30.glGetIntegerv(GLES30.GL_NUM_EXTENSIONS, extensionCount, 0)
+        val extensionListed = (0 until extensionCount[0]).any {
+            GLES30.glGetStringi(GLES30.GL_EXTENSIONS, it) == "GL_QCOM_frame_extrapolation"
+        }
         val entryPointAvailable = runCatching {
             AdrenoFrameMotion.hasFrameExtrapolation()
         }.getOrDefault(false)
@@ -81,8 +84,9 @@ class FrameGenerationRenderer(
 
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
         samplerLocation = GLES30.glGetUniformLocation(program, "uTexture")
-        GLES30.glGenVertexArrays(1, textures, 0) // replaced below with a dedicated VAO
-        vertexArray = textures[0]
+        val vao = IntArray(1)
+        GLES30.glGenVertexArrays(1, vao, 0)
+        vertexArray = vao[0]
         GLES30.glGenTextures(3, textures, 0)
         for (texture in textures) {
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
