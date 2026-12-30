@@ -50,7 +50,13 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
                 prefs.captureFrames = source
                 prefs.interpolationFrames = generated
                 prefs.captureLatencyMs = latency
-                prefs.captureStatus = status
+                // A late stats update must not replace a stop or error message.
+                val previous = prefs.captureStatus
+                if (!status.startsWith("CAPTURING") ||
+                    !(previous.startsWith("ERROR") || previous.startsWith("STOPPED"))
+                ) {
+                    prefs.captureStatus = status
+                }
                 if (status.startsWith("UNSUPPORTED") || status.contains("ERROR")) {
                     CaptureProcessingService.stop(this)
                 }
@@ -164,13 +170,17 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
         }
 
         @JvmStatic
-        fun submitGeneratedFrame(bitmap: android.graphics.Bitmap): Boolean {
+        fun submitGeneratedFrame(
+            bitmap: android.graphics.Bitmap,
+            source: android.graphics.Bitmap
+        ): Boolean {
             val currentRenderer = instance?.renderer
             if (currentRenderer == null) {
                 if (!bitmap.isRecycled) bitmap.recycle()
+                if (!source.isRecycled) source.recycle()
                 return false
             }
-            return currentRenderer.submitGeneratedFrame(bitmap)
+            return currentRenderer.submitGeneratedFrame(bitmap, source)
         }
 
         @JvmStatic
