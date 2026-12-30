@@ -97,12 +97,10 @@ fun BoosterScreen(vm: AppViewModel, revision: Int) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SegmentChip("AUTO", selectedLock == "AUTO", onClick = {
-                    vm.prefs.refreshRateLock = "AUTO"
                     vm.applyFrameBoost(FrameBoostController.Mode.OFF)
                 })
                 modes.map { it.refreshRate.toInt() }.distinct().sorted().forEach { hz ->
                     SegmentChip("${hz} Hz", selectedLock == hz.toString(), onClick = {
-                        vm.prefs.refreshRateLock = hz.toString()
                         vm.applyCustomHz(hz)
                         vm.applyFrameBoost(FrameBoostController.Mode.CUSTOM)
                     })
