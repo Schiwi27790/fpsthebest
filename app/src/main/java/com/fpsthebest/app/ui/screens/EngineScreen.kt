@@ -31,7 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,7 +61,6 @@ fun EngineScreen(
     onCaptureRequest: () -> Unit,
     onCaptureStop: () -> Unit
 ) {
-    val context = LocalContext.current
     val deviceInfo by vm.deviceInfo.collectAsState()
     val snapshot by vm.snapshot.collectAsState()
     val supportedModes by vm.displayModes.collectAsState()
@@ -163,7 +161,7 @@ fun EngineScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "INTERPOLATION CORE",
+                            text = "QUALCOMM AFME",
                             style = MaterialTheme.typography.labelMedium,
                             color = Accent,
                             fontWeight = FontWeight.Bold,
@@ -171,7 +169,7 @@ fun EngineScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (captureRunning) "CAPTURE BENCHMARK · ACTIVE" else "CPU REFERENCE · IDLE",
+                            text = if (captureRunning) "GPU FRAME OUTPUT · ACTIVE" else "GPU FRAME OUTPUT · READY",
                             style = MaterialTheme.typography.labelMedium,
                             color = Gray,
                             fontWeight = FontWeight.Bold
@@ -192,9 +190,8 @@ fun EngineScreen(
                     color = Gray
                 )
                 Spacer(Modifier.height(24.dp))
-                // Display refresh request only; no generated frames are inserted into games.
                 GameZButton(
-                    text = if (captureRunning) "Stop Capture Test" else "Start Capture Test",
+                    text = if (captureRunning) "STOP FRAME GENERATION" else "START FRAME GENERATION",
                     onClick = { if (captureRunning) onCaptureStop() else onCaptureRequest() },
                     enabled = true,
                     accent = Accent
@@ -211,7 +208,7 @@ fun EngineScreen(
             ) {
                 Column {
                     Text(text = "• ${deviceInfo?.soc ?: "SoC unavailable"}", style = MaterialTheme.typography.bodyMedium, color = White)
-                    Text(text = "Vulkan runtime probe not yet available", style = MaterialTheme.typography.bodySmall, color = Gray)
+                    Text(text = "Qualcomm GL AFME runtime capability check", style = MaterialTheme.typography.bodySmall, color = Gray)
                 }
                 SegmentChip(text = "Probe details ›", selected = false, onClick = onHelpClick)
             }
@@ -220,20 +217,26 @@ fun EngineScreen(
         GameZCard {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Frame generation development status",
+                    text = "GPU frame-generation output",
                     style = MaterialTheme.typography.titleSmall,
                     color = White,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Capture Test uses Android's consent screen to capture the selected app and run the CPU interpolation reference on consecutive frames. It measures processing only: generated frames are not inserted into the game's display surface.",
+                    text = "Captures the selected game window with Android MediaProjection, then attempts Qualcomm GL_QCOM_frame_extrapolation on the Adreno GPU. The output is stretched across the full display at 50% window opacity, so the live CODM layer remains visible beneath the delayed captured/extrapolated image. Select COD Mobile only in the capture prompt, not the entire display.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Gray
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(text = captureStatus, style = MaterialTheme.typography.bodySmall, color = if (captureRunning) Accent else Gray)
                 Text(
-                    text = "Processed source frames ${vm.prefs.captureFrames} · synthesized reference bitmaps ${vm.prefs.interpolationFrames} · last processing ${vm.prefs.captureLatencyMs} ms",
+                    "Requires the FPS The Best Frame Output accessibility service. It does not read screen text or inject touch input. This is a full-screen translucent mirror overlay, not replacement of CODM's internal graphics surface or verified 2× in-game FPS. It adds capture latency and may be detected by game anti-cheat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Gray
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Captured ${vm.prefs.captureFrames} · AFME generated ${vm.prefs.interpolationFrames} · GPU extrapolation ${vm.prefs.captureLatencyMs} ms",
                     style = MaterialTheme.typography.labelSmall,
                     color = Gray
                 )

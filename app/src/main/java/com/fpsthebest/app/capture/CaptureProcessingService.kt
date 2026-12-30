@@ -26,9 +26,8 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.fpsthebest.app.R
 import com.fpsthebest.app.data.AppPrefs
-import com.fpsthebest.app.data.MotionCompensatedInterpolator
 
-/** Consent-based capture benchmark. Generated bitmaps are discarded, never injected into a game. */
+/** Consent-based MediaProjection capture feeding the Qualcomm AFME overlay renderer. */
 class CaptureProcessingService : Service() {
     private lateinit var prefs: AppPrefs
     private var projection: MediaProjection? = null
@@ -36,7 +35,6 @@ class CaptureProcessingService : Service() {
     private var reader: ImageReader? = null
     private var worker: HandlerThread? = null
     private var handler: Handler? = null
-    private var previous: Bitmap? = null
     private var captured = 0L
     private var generated = 0L
     private var dropped = 0L
@@ -44,11 +42,19 @@ class CaptureProcessingService : Service() {
     private var lastNotifyAt = 0L
     private var lastStatsWriteAt = 0L
     private var processing = false
+    private var captureStopped = true
+    private var densityDpi = 0
+    private var captureWidth = 0
+    private var captureHeight = 0
 
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() {
             stopCapture()
             stopSelf()
+        }
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            handler?.post { resizeCapture(width, height) }
         }
     }
 
@@ -57,7 +63,7 @@ class CaptureProcessingService : Service() {
         prefs = AppPrefs(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Frame capture test", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, "GPU frame generation", NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -81,31 +87,36 @@ class CaptureProcessingService : Service() {
     }
 
     private fun startCapture(code: Int, data: Intent) {
+        captureStopped = false
+        generated = 0
+        lastLatencyMs = 0.0
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mp = manager.getMediaProjection(code, data)
                 ?: throw IllegalStateException("Screen capture permission was not granted")
             projection = mp
             mp.registerCallback(callback, Handler(mainLooper))
+            if (!FrameGenerationOverlayAccessibilityService.startOverlay()) {
+                throw IllegalStateException("Enable the FPS The Best Frame Overlay accessibility service before starting frame generation")
+            }
 
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             val display = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
             @Suppress("DEPRECATION")
             display.getRealMetrics(metrics)
+            densityDpi = metrics.densityDpi
             worker = HandlerThread("FpsFrameCapture").also { it.start() }
             handler = Handler(worker!!.looper)
-            // Bound CPU-side RGBA allocations on high-resolution devices.
-            val scale = minOf(1f, 960f / metrics.widthPixels, 960f / metrics.heightPixels)
-            val captureWidth = (metrics.widthPixels * scale).toInt().coerceAtLeast(1)
-            val captureHeight = (metrics.heightPixels * scale).toInt().coerceAtLeast(1)
-            reader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3)
-            reader!!.setOnImageAvailableListener({ processLatest(it) }, handler)
+            val initialSize = boundedCaptureSize(metrics.widthPixels, metrics.heightPixels)
+            captureWidth = initialSize.first
+            captureHeight = initialSize.second
+            reader = createReader(captureWidth, captureHeight)
             virtualDisplay = mp.createVirtualDisplay(
                 "FPSTheBestCapture",
                 captureWidth,
                 captureHeight,
-                metrics.densityDpi,
+                densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader!!.surface,
                 null,
@@ -119,10 +130,47 @@ class CaptureProcessingService : Service() {
             prefs.interpolationFrames = 0
             prefs.captureDropped = 0
             prefs.captureLatencyMs = 0
-            prefs.captureStatus = "CAPTURING · waiting for frames"
-            updateNotification("Capture active · waiting for source frames")
+            prefs.captureStatus = "CAPTURING · waiting for CODM frames · Qualcomm AFME output layer active"
+            updateNotification("Frame generation active · waiting for source frames")
         } catch (e: Throwable) {
             fail(e.message ?: "Capture could not start")
+            stopCapture()
+            stopSelf()
+        }
+    }
+
+    private fun boundedCaptureSize(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> {
+        val scale = minOf(1f, 1280f / sourceWidth, 1280f / sourceHeight)
+        return Pair(
+            (sourceWidth * scale).toInt().coerceAtLeast(1),
+            (sourceHeight * scale).toInt().coerceAtLeast(1)
+        )
+    }
+
+    private fun createReader(width: Int, height: Int): ImageReader =
+        ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3).also { newReader ->
+            newReader.setOnImageAvailableListener({ processLatest(it) }, handler)
+        }
+
+    private fun resizeCapture(sourceWidth: Int, sourceHeight: Int) {
+        if (sourceWidth <= 0 || sourceHeight <= 0 || virtualDisplay == null) return
+        val size = boundedCaptureSize(sourceWidth, sourceHeight)
+        if (size.first == captureWidth && size.second == captureHeight) return
+
+        val newReader = createReader(size.first, size.second)
+        val oldReader = reader
+        try {
+            virtualDisplay?.resize(size.first, size.second, densityDpi)
+            virtualDisplay?.setSurface(newReader.surface)
+            reader = newReader
+            captureWidth = size.first
+            captureHeight = size.second
+            runCatching { oldReader?.setOnImageAvailableListener(null, null) }
+            runCatching { oldReader?.close() }
+            prefs.captureStatus = "CAPTURING · resized game capture to ${captureWidth}×${captureHeight}"
+        } catch (error: Throwable) {
+            runCatching { newReader.close() }
+            fail("Capture resize failed: ${error.message ?: "unknown error"}")
             stopCapture()
             stopSelf()
         }
@@ -139,35 +187,26 @@ class CaptureProcessingService : Service() {
         try {
             val current = imageToBitmap(image)
             captured++
-            val old = previous
-            previous = current
-            if (old != null) {
-                try {
-                    val result = MotionCompensatedInterpolator.interpolate(
-                        old, current, 0.5f, maxDimension = 480, maxPixels = 200_000,
-                        blockSize = 12, searchRadius = 3
-                    )
-                    lastLatencyMs = result.elapsedMs
-                    generated++
-                    result.bitmap.recycle()
-                } finally {
-                    if (!old.isRecycled) old.recycle()
-                }
+            if (!FrameGenerationOverlayAccessibilityService.submitFrame(current)) {
+                dropped++
+                fail("Qualcomm AFME frame extrapolation is unavailable or the trusted output overlay stopped")
+                stopCapture()
+                stopSelf()
+                return
             }
+
             val now = System.currentTimeMillis()
-            // SharedPreferences listeners drive Compose refreshes; throttle telemetry writes
-            // so the benchmark does not trigger a UI recomposition for every captured frame.
+            // Throttle preference writes; the renderer reports successful GPU extrapolation separately.
             if (now - lastStatsWriteAt >= 500L) {
                 lastStatsWriteAt = now
                 prefs.captureFrames = captured.toInt()
-                prefs.interpolationFrames = generated.toInt()
+                prefs.interpolationFrames = FrameGenerationOverlayAccessibilityService.generatedFrames()
                 prefs.captureDropped = dropped.toInt()
-                prefs.captureLatencyMs = lastLatencyMs.toInt()
-                prefs.captureStatus = "CAPTURING · ${generated} reference frames processed · not inserted"
+                prefs.captureLatencyMs = FrameGenerationOverlayAccessibilityService.lastGpuTimeMs()
             }
             if (now - lastNotifyAt > 1000) {
                 lastNotifyAt = now
-                updateNotification("Captured ${captured} · processed ${generated} · ${lastLatencyMs.toInt()} ms/frame")
+                updateNotification("AFME overlay · source ${captured} · generated ${FrameGenerationOverlayAccessibilityService.generatedFrames()}")
             }
         } catch (e: Throwable) {
             fail(e.message ?: "Frame processing failed")
@@ -191,6 +230,8 @@ class CaptureProcessingService : Service() {
     }
 
     private fun stopCapture() {
+        if (captureStopped) return
+        captureStopped = true
         runCatching { reader?.setOnImageAvailableListener(null, null) }
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
@@ -199,8 +240,9 @@ class CaptureProcessingService : Service() {
         runCatching { projection?.unregisterCallback(callback) }
         runCatching { projection?.stop() }
         projection = null
-        previous?.let { if (!it.isRecycled) it.recycle() }
-        previous = null
+        generated = FrameGenerationOverlayAccessibilityService.generatedFrames().toLong()
+        lastLatencyMs = FrameGenerationOverlayAccessibilityService.lastGpuTimeMs().toDouble()
+        FrameGenerationOverlayAccessibilityService.stopOverlay()
         runCatching { worker?.quitSafely() }
         worker = null
         handler = null
@@ -209,7 +251,7 @@ class CaptureProcessingService : Service() {
         prefs.captureDropped = dropped.toInt()
         prefs.captureLatencyMs = lastLatencyMs.toInt()
         if (prefs.captureStatus.startsWith("CAPTURING")) {
-            prefs.captureStatus = "STOPPED · ${generated} reference frames processed"
+            prefs.captureStatus = "STOPPED · ${generated} Qualcomm AFME frames generated"
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -233,7 +275,7 @@ class CaptureProcessingService : Service() {
     private fun buildNotification(message: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_hud)
-            .setContentTitle("FPS The Best · Capture test")
+            .setContentTitle("FPS The Best · AFME frame generation")
             .setContentText(message.take(180))
             .setOngoing(prefs.captureStatus.startsWith("CAPTURING"))
             .setOnlyAlertOnce(true)
@@ -257,7 +299,10 @@ class CaptureProcessingService : Service() {
         private const val CHANNEL_ID = "fps_capture"
         private const val NOTIFICATION_ID = 821
         fun stop(context: Context) {
-            context.startService(Intent(context, CaptureProcessingService::class.java).setAction(ACTION_STOP))
+            // stopService is safe when called from the GL renderer while the app
+            // is backgrounded; starting a new service for a stop request can be
+            // rejected by Android's background-service restrictions.
+            context.stopService(Intent(context, CaptureProcessingService::class.java))
         }
     }
 }

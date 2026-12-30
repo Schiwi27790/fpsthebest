@@ -6,13 +6,25 @@ plugins {
 android {
     namespace = "com.fpsthebest.app"
     compileSdk = 34
+    ndkVersion = "27.2.12479018"
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.fpsthebest.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++17"
+            }
+        }
 
         vectorDrawables {
             useSupportLibrary = true
@@ -45,6 +57,12 @@ android {
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
     packaging {
         resources {
