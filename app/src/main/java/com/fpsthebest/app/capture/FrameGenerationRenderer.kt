@@ -1,12 +1,10 @@
 package com.fpsthebest.app.capture
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.os.SystemClock
-import java.util.concurrent.atomic.AtomicInteger
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -16,10 +14,8 @@ import javax.microedition.khronos.opengles.GL10
  * SurfaceFlinger layer.
  */
 class FrameGenerationRenderer(
-    context: Context,
     private val onStatus: (String, Int, Int, Int, Int) -> Unit
 ) : GLSurfaceView.Renderer {
-    private val appContext = context.applicationContext
     private val pendingLock = Any()
     private var pendingBitmap: Bitmap? = null
 
