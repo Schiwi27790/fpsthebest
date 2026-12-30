@@ -241,6 +241,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
             if (result.ok) {
                 prefs.frameBoostMode = mode.name
+                prefs.frameGenMode = mode.name
+                prefs.refreshRateLock = if (mode == FrameBoostController.Mode.OFF) {
+                    "AUTO"
+                } else {
+                    prefs.frameBoostCustomHz.toString()
+                }
             }
             _frameBoostStatus.value = result.summary
             _frameBoostBusy.value = false
