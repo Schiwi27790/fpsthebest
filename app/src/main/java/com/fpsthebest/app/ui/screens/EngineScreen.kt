@@ -162,7 +162,7 @@ fun EngineScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "OPTICAL SYNTHESIS",
+                            text = "INTERPOLATION CORE",
                             style = MaterialTheme.typography.labelMedium,
                             color = Accent,
                             fontWeight = FontWeight.Bold,
@@ -170,7 +170,7 @@ fun EngineScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "READY",
+                            text = "CPU REFERENCE · NOT ARMED",
                             style = MaterialTheme.typography.labelMedium,
                             color = Gray,
                             fontWeight = FontWeight.Bold
@@ -222,12 +222,28 @@ fun EngineScreen(
             ) {
                 Column {
                     Text(text = "• ${deviceInfo?.soc ?: "Adreno (TM) 825"}", style = MaterialTheme.typography.bodyMedium, color = White)
-                    Text(text = "Vulkan 1.3 · 2.1 ms", style = MaterialTheme.typography.bodySmall, color = Gray)
+                    Text(text = "Vulkan runtime probe not yet available", style = MaterialTheme.typography.bodySmall, color = Gray)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SegmentChip(text = "Guaranteed", selected = false, onClick = { })
                     SegmentChip(text = "Verified Working ›", selected = false, onClick = { })
                 }
+            }
+        }
+
+        GameZCard {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Frame generation development status",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = White,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "A CPU motion-compensated interpolation reference is implemented. It is not yet connected to live screen capture or game-surface presentation. 2×/3× selections do not currently generate extra in-game frames.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Gray
+                )
             }
         }
 
