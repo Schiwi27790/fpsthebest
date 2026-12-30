@@ -42,6 +42,7 @@ class CaptureProcessingService : Service() {
     private var lastNotifyAt = 0L
     private var lastStatsWriteAt = 0L
     private var processing = false
+    private var captureStopped = true
     private var densityDpi = 0
     private var captureWidth = 0
     private var captureHeight = 0
@@ -86,6 +87,9 @@ class CaptureProcessingService : Service() {
     }
 
     private fun startCapture(code: Int, data: Intent) {
+        captureStopped = false
+        generated = 0
+        lastLatencyMs = 0.0
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mp = manager.getMediaProjection(code, data)
@@ -226,6 +230,8 @@ class CaptureProcessingService : Service() {
     }
 
     private fun stopCapture() {
+        if (captureStopped) return
+        captureStopped = true
         runCatching { reader?.setOnImageAvailableListener(null, null) }
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
