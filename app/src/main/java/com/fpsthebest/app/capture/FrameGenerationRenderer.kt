@@ -136,15 +136,17 @@ class FrameGenerationRenderer(
         if (supportState != SUPPORT_SUPPORTED || program == 0 || failed) return
 
         try {
-            val incoming = synchronized(pendingLock) {
+            val pending = synchronized(pendingLock) {
                 val frame = pendingBitmap
+                val generated = pendingIsGenerated
                 pendingBitmap = null
-            pendingIsGenerated = false
-                frame
+                pendingIsGenerated = false
+                frame to generated
             }
+            val incoming = pending.first
 
             if (incoming != null) {
-                val generatedInput = synchronized(pendingLock) { pendingIsGenerated.also { pendingIsGenerated = false } }
+                val generatedInput = pending.second
                 try {
                     uploadSource(incoming)
                 } finally {
