@@ -296,7 +296,7 @@ class CaptureProcessingService : Service() {
         prefs.interpolationFrames = generated.toInt()
         prefs.captureDropped = dropped.toInt()
         prefs.captureLatencyMs = lastLatencyMs.toInt()
-        if (bloodframeMode) AdrenoFrameMotion.shutdownBloodframe()
+        if (bloodframeMode) AdrenoFrameMotion.resetBloodframeFrameContext()
         if (prefs.captureStatus.startsWith("CAPTURING")) {
             prefs.captureStatus = if (bloodframeMode) {
                 "STOPPED · $generated Bloodframe MAKO frames generated in the separate overlay"
