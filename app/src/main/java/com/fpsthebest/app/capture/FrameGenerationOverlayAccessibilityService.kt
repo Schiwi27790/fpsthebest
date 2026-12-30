@@ -65,7 +65,6 @@ class FrameGenerationOverlayAccessibilityService : AccessibilityService() {
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
                 alpha = 1f
-                screenOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
             windowManager.addView(glView, params)
             renderer = frameRenderer
