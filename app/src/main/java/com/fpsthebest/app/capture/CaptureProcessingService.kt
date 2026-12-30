@@ -42,11 +42,18 @@ class CaptureProcessingService : Service() {
     private var lastNotifyAt = 0L
     private var lastStatsWriteAt = 0L
     private var processing = false
+    private var densityDpi = 0
+    private var captureWidth = 0
+    private var captureHeight = 0
 
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() {
             stopCapture()
             stopSelf()
+        }
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            handler?.post { resizeCapture(width, height) }
         }
     }
 
@@ -94,19 +101,18 @@ class CaptureProcessingService : Service() {
             val display = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
             @Suppress("DEPRECATION")
             display.getRealMetrics(metrics)
+            densityDpi = metrics.densityDpi
             worker = HandlerThread("FpsFrameCapture").also { it.start() }
             handler = Handler(worker!!.looper)
-            // Bound CPU-side RGBA allocations on high-resolution devices.
-            val scale = minOf(1f, 1280f / metrics.widthPixels, 1280f / metrics.heightPixels)
-            val captureWidth = (metrics.widthPixels * scale).toInt().coerceAtLeast(1)
-            val captureHeight = (metrics.heightPixels * scale).toInt().coerceAtLeast(1)
-            reader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3)
-            reader!!.setOnImageAvailableListener({ processLatest(it) }, handler)
+            val initialSize = boundedCaptureSize(metrics.widthPixels, metrics.heightPixels)
+            captureWidth = initialSize.first
+            captureHeight = initialSize.second
+            reader = createReader(captureWidth, captureHeight)
             virtualDisplay = mp.createVirtualDisplay(
                 "FPSTheBestCapture",
                 captureWidth,
                 captureHeight,
-                metrics.densityDpi,
+                densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader!!.surface,
                 null,
@@ -124,6 +130,41 @@ class CaptureProcessingService : Service() {
             updateNotification("Frame generation active · waiting for source frames")
         } catch (e: Throwable) {
             fail(e.message ?: "Capture could not start")
+            stopCapture()
+            stopSelf()
+        }
+    }
+
+    private fun boundedCaptureSize(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> {
+        val scale = minOf(1f, 1280f / sourceWidth, 1280f / sourceHeight)
+        return (sourceWidth * scale).toInt().coerceAtLeast(1) to
+            (sourceHeight * scale).toInt().coerceAtLeast(1)
+    }
+
+    private fun createReader(width: Int, height: Int): ImageReader =
+        ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3).also { newReader ->
+            newReader.setOnImageAvailableListener({ processLatest(it) }, handler)
+        }
+
+    private fun resizeCapture(sourceWidth: Int, sourceHeight: Int) {
+        if (sourceWidth <= 0 || sourceHeight <= 0 || virtualDisplay == null) return
+        val size = boundedCaptureSize(sourceWidth, sourceHeight)
+        if (size.first == captureWidth && size.second == captureHeight) return
+
+        val newReader = createReader(size.first, size.second)
+        val oldReader = reader
+        try {
+            virtualDisplay?.resize(size.first, size.second, densityDpi)
+            virtualDisplay?.setSurface(newReader.surface)
+            reader = newReader
+            captureWidth = size.first
+            captureHeight = size.second
+            runCatching { oldReader?.setOnImageAvailableListener(null, null) }
+            runCatching { oldReader?.close() }
+            prefs.captureStatus = "CAPTURING · resized game capture to ${captureWidth}×${captureHeight}"
+        } catch (error: Throwable) {
+            runCatching { newReader.close() }
+            fail("Capture resize failed: ${error.message ?: "unknown error"}")
             stopCapture()
             stopSelf()
         }
